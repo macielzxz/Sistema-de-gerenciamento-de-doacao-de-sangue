@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Conquistas - Doe Sangue</title>
+  <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+  <header class="topo">
+    <a class="logo" href="painel.html"><i data-icone="Bloodtype"></i> Doe <span>Sangue</span></a>
+    <button type="button" class="sair" id="btnSair"><i data-icone="Logout"></i> Sair</button>
+  </header>
+
+  <section class="faixa">
+    <div class="faixa-miolo">
+      <h1>Minhas conquistas</h1>
+      <p>Reconhecimento simbólico pela sua constância.</p>
+    </div>
+  </section>
+
+  <main class="container">
+    <nav class="menu-painel" aria-label="Menu do doador">
+      <a href="painel.html"><i data-icone="Dashboard"></i> Painel</a>
+      <a href="agendar.html"><i data-icone="EventAvailable"></i> Agendar</a>
+      <a href="conquistas.html" aria-current="page"><i data-icone="EmojiEvents"></i> Conquistas</a>
+    </nav>
+
+    <div id="mensagem" class="mensagem" role="alert"></div>
+    <section class="card">
+      <h2 id="resumoConquistas">Conquistas</h2>
+      <div class="conquistas" id="conquistas" style="margin-top:12px"></div>
+    </section>
+  </main>
+
+  <script src="../../js/icones.js"></script>
+  <script src="../../js/regras.js"></script>
+  <script src="../../js/servidor-local.js"></script>
+  <script src="../../js/api.js"></script>
+  <script src="../../js/conquistas.js"></script>
+</body>
+</html>

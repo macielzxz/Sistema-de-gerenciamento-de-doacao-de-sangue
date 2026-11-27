@@ -1,0 +1,141 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const memoria = {};
+global.localStorage = {
+  getItem: (k) => (k in memoria ? memoria[k] : null),
+  setItem: (k, v) => { memoria[k] = String(v); },
+  removeItem: (k) => { delete memoria[k]; }
+};
+
+const { chamarApiLocal, apagarDadosLocais, definirModoTeste } = require('../frontend/js/servidor-local.js');
+const { hojeEmCampinaGrande, somarDias } = require('../frontend/js/regras.js');
+
+const chamar = (metodo, url, corpo, sessao) => chamarApiLocal(metodo, url, corpo, sessao);
+const falhaCom = (status) => (erro) => erro.status === status;
+
+const novo = { nome: 'Maria da Silva', email: 'maria@teste.com', senha: 'senha1234', sexo: 'F', tipoSanguineo: 'A+', dataNascimento: '2000-05-01', cidade: 'Campina Grande', consentimento: true };
+
+async function entrar(email, senha) {
+  return chamar('POST', '/api/auth/login', { email, senha });
+}
+
+test.beforeEach(() => apagarDadosLocais());
+
+test('contas de teste existem e senha errada falha', async () => {
+  assert.equal((await entrar('atendente@exemplo.com', 'senha1234')).usuario.perfil, 'atendente');
+  assert.equal((await entrar('ana@exemplo.com', 'senha1234')).usuario.perfil, 'doador');
+  await assert.rejects(entrar('ana@exemplo.com', 'outrasenha'), falhaCom(401));
+});
+
+test('cadastro valida os campos e cria a conta', async () => {
+  const cad = (extra) => chamar('POST', '/api/auth/cadastro', { ...novo, ...extra });
+
+  await assert.rejects(cad({ senha: '123' }), falhaCom(400));
+  await assert.rejects(cad({ consentimento: false }), falhaCom(400));
+  await assert.rejects(cad({ dataNascimento: '2000-13-45' }), falhaCom(400));
+  await assert.rejects(cad({ dataNascimento: hojeEmCampinaGrande() }), falhaCom(400));
+  await assert.rejects(cad({ tipoSanguineo: 'X+' }), falhaCom(400));
+
+  await cad({});
+  await assert.rejects(cad({}), falhaCom(409)); 
+  assert.equal((await entrar(novo.email, novo.senha)).usuario.nome, 'Maria da Silva');
+});
+
+test('rotas protegidas', async () => {
+  await assert.rejects(chamar('GET', '/api/doador/resumo'), falhaCom(401));
+  const ana = await entrar('ana@exemplo.com', 'senha1234');
+  await assert.rejects(chamar('GET', '/api/atendente/agendamentos', null, ana), falhaCom(403));
+  await assert.rejects(chamar('GET', '/api/rota/que/nao/existe', null, ana), falhaCom(404));
+});
+
+test('resumo de quem nunca doou', async () => {
+  await chamar('POST', '/api/auth/cadastro', novo);
+  const sessao = await entrar(novo.email, novo.senha);
+  const r = await chamar('GET', '/api/doador/resumo', null, sessao);
+
+  assert.equal(r.aptidao.apto, true);
+  assert.equal(r.nivel.atual, null);
+  assert.equal(r.impacto.doacoes, 0);
+  assert.equal(r.conquistas.length, 5);
+  assert.equal(r.conquistas.filter((c) => c.ganha).length, 0);
+  assert.equal(r.agendamento, null);
+});
+
+test('resumo da conta de teste Ana', async () => {
+  const sessao = await entrar('ana@exemplo.com', 'senha1234');
+  const r = await chamar('GET', '/api/doador/resumo', null, sessao);
+
+  assert.equal(r.doador.nome, 'Ana Souza');
+  assert.equal(r.impacto.doacoes, 3);
+  assert.equal(r.nivel.atual.nome, 'Bronze');
+  assert.equal(r.historico.length, 3);
+  assert.equal(r.historico[0].data, '2026-05-02'); // mais recente primeiro
+  assert.ok(r.conquistas.find((c) => c.codigo === 'primeira_doacao').ganha);
+});
+
+test('agendar, nao deixar dois e cancelar', async () => {
+  await chamar('POST', '/api/auth/cadastro', novo);
+  const sessao = await entrar(novo.email, novo.senha);
+  const amanha = somarDias(hojeEmCampinaGrande(), 1) + 'T10:00';
+  const agendar = (corpo) => chamar('POST', '/api/doacoes/agendar', corpo, sessao);
+
+  await assert.rejects(agendar({ hemocentroId: 1, dataHora: '2020-01-01T10:00' }), falhaCom(400));
+  await assert.rejects(agendar({ hemocentroId: 99, dataHora: amanha }), falhaCom(404));
+
+  const { id } = await agendar({ hemocentroId: 1, dataHora: amanha });
+  await assert.rejects(agendar({ hemocentroId: 1, dataHora: amanha }), falhaCom(409));
+
+  const resumo = await chamar('GET', '/api/doador/resumo', null, sessao);
+  assert.equal(resumo.agendamento.id, id);
+
+  await chamar('POST', `/api/doacoes/${id}/cancelar`, null, sessao);
+  await assert.rejects(chamar('POST', `/api/doacoes/${id}/cancelar`, null, sessao), falhaCom(404));
+});
+
+test('atendente confirma a doacao e o doador ganha recompensas', async () => {
+  await chamar('POST', '/api/auth/cadastro', novo);
+  const doador = await entrar(novo.email, novo.senha);
+  const atendente = await entrar('atendente@exemplo.com', 'senha1234');
+  const amanha = somarDias(hojeEmCampinaGrande(), 1) + 'T10:00';
+
+  const { id } = await chamar('POST', '/api/doacoes/agendar', { hemocentroId: 1, dataHora: amanha }, doador);
+
+  const lista = await chamar('GET', '/api/atendente/agendamentos', null, atendente);
+  assert.ok(lista.some((a) => a.id === id && a.nome === 'Maria da Silva' && a.tipoSanguineo === 'A+'));
+  await assert.rejects(chamar('POST', `/api/atendente/doacoes/${id}/confirmar`, null, doador), falhaCom(403));
+
+  await chamar('POST', `/api/atendente/doacoes/${id}/confirmar`, null, atendente); // modo teste: aceita data futura
+  await assert.rejects(chamar('POST', `/api/atendente/doacoes/${id}/confirmar`, null, atendente), falhaCom(409));
+
+  const r = await chamar('GET', '/api/doador/resumo', null, doador);
+  assert.equal(r.impacto.doacoes, 1);
+  assert.equal(r.nivel.atual.nome, 'Iniciante');
+  assert.equal(r.aptidao.apto, false); 
+  assert.equal(r.historico.length, 1);
+  assert.deepEqual(r.conquistas.filter((c) => c.ganha).map((c) => c.codigo), ['primeira_doacao']);
+
+  const logo = somarDias(hojeEmCampinaGrande(), 10) + 'T10:00';
+  await assert.rejects(chamar('POST', '/api/doacoes/agendar', { hemocentroId: 1, dataHora: logo }, doador),
+    (e) => e.status === 409 && /a partir de/.test(e.message));
+  const depois = somarDias(hojeEmCampinaGrande(), 100) + 'T10:00';
+  await chamar('POST', '/api/doacoes/agendar', { hemocentroId: 1, dataHora: depois }, doador);
+});
+
+test('com o modo teste desligado, so confirma a partir do dia agendado', async () => {
+  definirModoTeste(false);
+  try {
+    await chamar('POST', '/api/auth/cadastro', novo);
+    const doador = await entrar(novo.email, novo.senha);
+    const atendente = await entrar('atendente@exemplo.com', 'senha1234');
+    const { id } = await chamar('POST', '/api/doacoes/agendar',
+      { hemocentroId: 1, dataHora: somarDias(hojeEmCampinaGrande(), 3) + 'T10:00' }, doador);
+
+    await assert.rejects(chamar('POST', `/api/atendente/doacoes/${id}/confirmar`, null, atendente),
+      (e) => e.status === 409 && /a partir do dia/.test(e.message));
+    const r = await chamar('POST', `/api/atendente/doacoes/${id}/faltou`, null, atendente);
+    assert.equal(r.mensagem, 'Falta registrada.');
+  } finally {
+    definirModoTeste(true);
+  }
+});

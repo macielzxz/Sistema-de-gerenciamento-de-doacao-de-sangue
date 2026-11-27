@@ -1,0 +1,172 @@
+var MS_POR_DIA = 24 * 60 * 60 * 1000;
+
+function lerData(texto) {
+  var partes = texto.split('-').map(Number);
+  return new Date(Date.UTC(partes[0], partes[1] - 1, partes[2]));
+}
+
+function formatarData(data) {
+  return data.toISOString().slice(0, 10);
+}
+
+function somarDias(texto, dias) {
+  var data = lerData(texto);
+  data.setUTCDate(data.getUTCDate() + dias);
+  return formatarData(data);
+}
+
+function somarMeses(texto, meses) {
+  var data = lerData(texto);
+  data.setUTCMonth(data.getUTCMonth() + meses);
+  return formatarData(data);
+}
+
+function diferencaEmDias(inicio, fim) {
+  return Math.round((lerData(fim) - lerData(inicio)) / MS_POR_DIA);
+}
+
+function hojeEmCampinaGrande() {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Fortaleza' });
+}
+
+function dataValida(texto) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(texto) && formatarData(lerData(texto)) === texto;
+}
+
+function idadeEm(hoje, nascimento) {
+  var idade = Number(hoje.slice(0, 4)) - Number(nascimento.slice(0, 4));
+  if (hoje.slice(5) < nascimento.slice(5)) {
+    idade--;
+  }
+  return idade;
+}
+
+function formatarDataBR(texto) {
+  var partes = texto.split('-');
+  return partes[2] + '/' + partes[1] + '/' + partes[0];
+}
+
+
+var REGRAS = {
+  M: { intervaloDias: 60, maxPorAno: 4 },
+  F: { intervaloDias: 90, maxPorAno: 3 }
+};
+
+function calcularProximaDoacao(sexo, datasDasDoacoes) {
+  var regra = REGRAS[sexo];
+  if (!regra) {
+    throw new Error('Sexo inválido: use "M" ou "F"');
+  }
+  if (datasDasDoacoes.length === 0) {
+    return { proximaData: null, motivo: null };
+  }
+
+  var datas = datasDasDoacoes.slice().sort();
+  var proximaData = somarDias(datas[datas.length - 1], regra.intervaloDias);
+  var motivo = 'intervalo';
+
+  if (datas.length >= regra.maxPorAno) {
+    var liberaPeloLimite = somarMeses(datas[datas.length - regra.maxPorAno], 12);
+    if (liberaPeloLimite > proximaData) {
+      proximaData = liberaPeloLimite;
+      motivo = 'limite_anual';
+    }
+  }
+
+  return { proximaData: proximaData, motivo: motivo };
+}
+
+function verificarAptidao(sexo, datasDasDoacoes, hoje) {
+  var r = calcularProximaDoacao(sexo, datasDasDoacoes);
+
+  if (r.proximaData === null || r.proximaData <= hoje) {
+    return { apto: true, proximaData: r.proximaData, diasRestantes: 0, motivo: null };
+  }
+  return {
+    apto: false,
+    proximaData: r.proximaData,
+    diasRestantes: diferencaEmDias(hoje, r.proximaData),
+    motivo: r.motivo
+  };
+}
+
+var PESSOAS_POR_DOACAO = 4;
+
+var MARGEM_VOLTA_DIAS = 7;
+
+function calcularImpacto(totalDoacoes) {
+  return { doacoes: totalDoacoes, pessoasAjudadas: totalDoacoes * PESSOAS_POR_DOACAO };
+}
+
+function calcularNivel(totalDoacoes, niveis) {
+  var ordenados = niveis.slice().sort(function (a, b) {
+    return a.minimoDoacoes - b.minimoDoacoes;
+  });
+  var atual = null;
+  var proximo = null;
+
+  for (var i = 0; i < ordenados.length; i++) {
+    if (ordenados[i].minimoDoacoes <= totalDoacoes) {
+      atual = ordenados[i];
+    } else if (proximo === null) {
+      proximo = ordenados[i];
+    }
+  }
+  return { atual: atual, proximo: proximo, faltam: proximo ? proximo.minimoDoacoes - totalDoacoes : 0 };
+}
+
+function calcularSequencia(sexo, datasDasDoacoes) {
+  var datas = datasDasDoacoes.slice().sort();
+  var atual = 0;
+  var melhor = 0;
+
+  for (var i = 1; i < datas.length; i++) {
+    var r = calcularProximaDoacao(sexo, datas.slice(0, i));
+    if (datas[i] <= somarDias(r.proximaData, MARGEM_VOLTA_DIAS)) {
+      atual++;
+      if (atual > melhor) {
+        melhor = atual;
+      }
+    } else {
+      atual = 0;
+    }
+  }
+  return { atual: atual, melhor: melhor };
+}
+
+function avaliarConquistas(sexo, datas) {
+  var codigos = [];
+  var melhor = calcularSequencia(sexo, datas).melhor;
+
+  if (datas.length >= 1) {
+    codigos.push('primeira_doacao');
+  }
+  if (melhor >= 1) {
+    codigos.push('voltou_logo');
+  }
+  if (melhor >= 3) {
+    codigos.push('constante_3');
+  }
+  if (datas.some(function (data) { return data.slice(5) === '06-14'; })) {
+    codigos.push('dia_mundial_doador');
+  }
+  return codigos;
+}
+
+function montarResumoDoador(sexo, datas, hoje, niveis) {
+  return {
+    aptidao: verificarAptidao(sexo, datas, hoje),
+    impacto: calcularImpacto(datas.length),
+    nivel: calcularNivel(datas.length, niveis),
+    sequencia: calcularSequencia(sexo, datas),
+    conquistas: avaliarConquistas(sexo, datas)
+  };
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = {
+    lerData, formatarData, somarDias, somarMeses, diferencaEmDias, hojeEmCampinaGrande,
+    dataValida, idadeEm, formatarDataBR, REGRAS, calcularProximaDoacao, verificarAptidao,
+    calcularImpacto, calcularNivel, calcularSequencia, avaliarConquistas, montarResumoDoador
+  };
+}

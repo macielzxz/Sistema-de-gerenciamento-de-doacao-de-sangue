@@ -1,0 +1,9 @@
+{
+  "name": "doacao-sangue",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Doe Sangue - interface com servidor local de teste (sem banco de dados)",
+  "scripts": {
+    "test": "node --test"
+  }
+}
