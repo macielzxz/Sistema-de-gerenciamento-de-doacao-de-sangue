@@ -1,4 +1,4 @@
-# Doe Sangue (versão de teste, sem banco de dados)
+# Sistema de Gerenciamento de Doação de Sangue
 
 Sistema web para gerenciar doadores de sangue do Hemocentro de Campina Grande. Nesta versão **não há SQL, Docker nem servidor**: uma "API de mentira" (`frontend/js/servidor-local.js`) guarda os dados no próprio navegador, para testar todas as telas e regras.
 
