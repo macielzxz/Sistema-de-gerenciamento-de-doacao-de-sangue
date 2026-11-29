@@ -32,6 +32,21 @@
         </table>
       </div>
     </section>
+
+    <section class="card">
+      <h2>Depoimentos para os doadores</h2>
+      <p class="muted" style="margin-bottom:12px">Publique mensagens de pessoas atendidas, sempre com autorização. Não escreva nomes, diagnósticos nem dados que identifiquem a pessoa.</p>
+      <form id="formDepoimento">
+        <div class="campo"><label for="depTexto">Mensagem (de 20 a 280 caracteres)</label><textarea id="depTexto" rows="4" maxlength="280" required></textarea></div>
+        <div class="campo"><label for="depOrigem">Quem enviou (aparece abaixo da mensagem)</label><input id="depOrigem" maxlength="60" placeholder="Ex.: Paciente atendida no hemocentro"></div>
+        <label class="check">
+          <input type="checkbox" id="depAutorizado" required>
+          <span>A pessoa autorizou a publicação desta mensagem de forma anônima.</span>
+        </label>
+        <button type="submit" class="btn">Publicar</button>
+      </form>
+      <ul class="lista" id="listaDepoimentos" style="margin-top:16px"></ul>
+    </section>
   </main>
 
   <script src="../../js/icones.js"></script>

@@ -93,7 +93,13 @@ function dadosIniciais() {
       { usuarioId: 14, sexo: 'F', tipoSanguineo: 'AB+', dataNascimento: '1999-09-09', cidade: 'Campina Grande', participaRanking: false, apelido: null }
     ],
     doacoes: doacoes,
-    conquistas: [{ doadorId: 2, codigo: 'primeira_doacao' }]
+    conquistas: [{ doadorId: 2, codigo: 'primeira_doacao' }],
+    depoimentos: [
+      { id: 60, texto: 'Precisei de uma transfusão depois de uma cirurgia e fui atendido com muito cuidado. Quero agradecer a quem doa sem nem saber quem vai ajudar.', origem: 'Paciente atendido em Campina Grande', data: '2026-10-20', exemplo: true },
+      { id: 61, texto: 'Meu pai ficou internado e recebeu sangue na hora em que mais precisava. Hoje ele está em casa, com a família. Obrigada, doadores.', origem: 'Filha de paciente', data: '2026-11-02', exemplo: true },
+      { id: 62, texto: 'Meu tratamento é longo e cada bolsa de sangue me deu mais um dia ao lado dos meus filhos. Sou grata a cada doação.', origem: 'Paciente em tratamento', data: '2026-11-15', exemplo: true }
+    ]
+
   };
 }
 
@@ -403,6 +409,51 @@ function definirRankingLocal(dados, usuarioId, b) {
   return { mensagem: participa ? 'Você agora aparece no ranking.' : 'Você saiu do ranking.' };
 }
 
+function depoimentosLocal(dados) {
+  return (dados.depoimentos || [])
+    .slice()
+    .sort(function (a, b) { return b.id - a.id; })
+    .map(function (d) {
+      return { id: d.id, texto: d.texto, origem: d.origem, data: d.data, exemplo: d.exemplo === true };
+    });
+}
+
+function publicarDepoimentoLocal(dados, b) {
+  var texto = String(b.texto || '').trim();
+  var origem = String(b.origem || '').trim();
+
+  if (texto.length < 20 || texto.length > 280) throw falhar(400, 'A mensagem precisa ter de 20 a 280 caracteres.');
+  if (origem.length > 60) throw falhar(400, 'O campo "quem enviou" aceita até 60 caracteres.');
+  if (b.autorizado !== true) throw falhar(400, 'Confirme que a pessoa autorizou a publicação.');
+
+  dados.depoimentos = dados.depoimentos || [];
+  dados.ultimoId++;
+  dados.depoimentos.push({
+    id: dados.ultimoId,
+    texto: texto,
+    origem: origem === '' ? 'Mensagem anônima' : origem,
+    data: hojeEmCampinaGrande(),
+    exemplo: false
+  });
+  salvarDados(dados);
+  return { id: dados.ultimoId, mensagem: 'Depoimento publicado.' };
+}
+
+function removerDepoimentoLocal(dados, id) {
+  var lista = dados.depoimentos || [];
+  var posicao = -1;
+  lista.forEach(function (d, i) {
+    if (d.id === id) {
+      posicao = i;
+    }
+  });
+  if (posicao === -1) throw falhar(404, 'Depoimento não encontrado.');
+
+  lista.splice(posicao, 1);
+  salvarDados(dados);
+  return { mensagem: 'Depoimento removido.' };
+}
+
 function estatisticasGerais(dados) {
   var confirmadas = dados.doacoes.filter(function (d) { return d.status === 'confirmada'; });
   return calcularImpacto(confirmadas.length);
@@ -417,6 +468,7 @@ async function chamarApiLocal(metodo, url, corpo, sessao) {
   if (rota === 'POST /api/auth/login') return entrarLocal(dados, corpo || {});
   if (rota === 'GET /api/hemocentros') return HEMOCENTROS_LOCAIS;
   if (rota === 'GET /api/estatisticas') return estatisticasGerais(dados);
+  if (rota === 'GET /api/depoimentos') return depoimentosLocal(dados);
   if (rota === 'GET /api/ranking') {
     return rankingLocal(dados, exigir(sessao, ['doador']).id);
   }
@@ -444,6 +496,17 @@ async function chamarApiLocal(metodo, url, corpo, sessao) {
     if (achou[2] === 'confirmar') return confirmarLocal(dados, usuario, Number(achou[1]));
     return marcarFalta(dados, usuario, Number(achou[1]));
   }
+
+  if (rota === 'POST /api/atendente/depoimentos') {
+    exigir(sessao, ['atendente', 'admin']);
+    return publicarDepoimentoLocal(dados, corpo || {});
+  }
+  achou = url.match(/^\/api\/atendente\/depoimentos\/(\d+)\/remover$/);
+  if (metodo === 'POST' && achou) {
+    exigir(sessao, ['atendente', 'admin']);
+    return removerDepoimentoLocal(dados, Number(achou[1]));
+  }
+
 
   throw falhar(404, 'Rota não encontrada.');
 }

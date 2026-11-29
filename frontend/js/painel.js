@@ -12,6 +12,7 @@ async function iniciar() {
     desenharBanner(dados);
     desenharCartoes(dados);
     desenharHistorico(dados.historico);
+    desenharDepoimentos('depoimentos', await chamarApi('GET', '/api/depoimentos'), 3);
   } catch (erro) {
     mostrarMensagem(erro.message, 'erro');
   }

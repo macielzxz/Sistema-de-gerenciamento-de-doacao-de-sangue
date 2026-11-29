@@ -29,3 +29,14 @@ async function carregarMapa() {
     console.warn('Não foi possível carregar o mapa: ' + erro.message);
   }
 }
+
+carregarDepoimentos();
+
+async function carregarDepoimentos() {
+  try {
+    var lista = await chamarApi('GET', '/api/depoimentos');
+    desenharDepoimentos('depoimentosHome', lista, 3);
+  } catch (erro) {
+    console.warn('Não foi possível carregar os depoimentos: ' + erro.message);
+  }
+}

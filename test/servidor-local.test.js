@@ -204,3 +204,35 @@ test('lista de hemocentros e publica e tem endereco, telefone e horario', async 
   assert.match(lista[0].telefone, /^\(83\)/);
   assert.ok(lista[0].funcionamento);
 });
+
+test('depoimentos: qualquer pessoa le, so atendente publica e remove, e exige autorizacao', async () => {
+  const antes = await chamar('GET', '/api/depoimentos');
+  assert.equal(antes.length, 3);
+  assert.ok(antes.every((d) => d.exemplo === true));
+
+  const ana = await entrar('ana@exemplo.com', 'senha1234');
+  const atendente = await entrar('atendente@exemplo.com', 'senha1234');
+  const publicar = (corpo, sessao) => chamar('POST', '/api/atendente/depoimentos', corpo, sessao);
+  const texto = 'Obrigado a todos que doam. Foi gracas a voces que voltei para casa.';
+
+  await assert.rejects(publicar({ texto, autorizado: true }, null), falhaCom(401));
+  await assert.rejects(publicar({ texto, autorizado: true }, ana), falhaCom(403));
+  await assert.rejects(publicar({ texto: 'curto', autorizado: true }, atendente), falhaCom(400));
+  await assert.rejects(publicar({ texto: 'x'.repeat(281), autorizado: true }, atendente), falhaCom(400));
+  await assert.rejects(publicar({ texto, autorizado: false }, atendente), falhaCom(400));
+
+  const { id } = await publicar({ texto, origem: 'Paciente atendida', autorizado: true }, atendente);
+  const anonimo = await publicar({ texto, autorizado: true }, atendente);
+
+  const depois = await chamar('GET', '/api/depoimentos');
+  assert.equal(depois.length, 5);
+  assert.equal(depois[0].id, anonimo.id); // mais recente primeiro
+  assert.equal(depois[0].origem, 'Mensagem anônima');
+  assert.equal(depois[1].origem, 'Paciente atendida');
+  assert.equal(depois[1].exemplo, false);
+
+  await assert.rejects(chamar('POST', `/api/atendente/depoimentos/${id}/remover`, null, ana), falhaCom(403));
+  await chamar('POST', `/api/atendente/depoimentos/${id}/remover`, null, atendente);
+  await assert.rejects(chamar('POST', `/api/atendente/depoimentos/${id}/remover`, null, atendente), falhaCom(404));
+  assert.equal((await chamar('GET', '/api/depoimentos')).length, 4);
+});
