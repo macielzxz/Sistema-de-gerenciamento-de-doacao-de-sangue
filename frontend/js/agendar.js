@@ -14,7 +14,7 @@ function agoraLocal() {
 async function iniciar() {
   try {
     hemocentros = await chamarApi('GET', '/api/hemocentros');
-    desenharHemocentros();
+    desenharMapa('mapaHemocentros', hemocentros);
     await carregar();
   } catch (erro) {
     mostrarMensagem(erro.message, 'erro');
@@ -99,15 +99,4 @@ async function cancelar(id) {
   } catch (erro) {
     mostrarMensagem(erro.message, 'erro');
   }
-}
-
-function desenharHemocentros() {
-  var html = '';
-  for (var i = 0; i < hemocentros.length; i++) {
-    var h = hemocentros[i];
-    html += '<li><span><strong>' + limpar(h.nome) + '</strong><br><span class="muted">' +
-      limpar(h.endereco || 'Endereço não informado') + '</span></span><span class="muted">' +
-      limpar(h.telefone || '') + '</span></li>';
-  }
-  document.getElementById('hemocentros').innerHTML = html;
 }

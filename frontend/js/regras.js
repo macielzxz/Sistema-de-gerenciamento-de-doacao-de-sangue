@@ -112,6 +112,23 @@ function formatarVolume(ml) {
   return litros + (ml === 1000 ? ' litro' : ' litros');
 }
 
+function montarRanking(participantes) {
+  var ordenados = participantes.slice().sort(function (a, b) {
+    if (b.doacoes !== a.doacoes) {
+      return b.doacoes - a.doacoes;
+    }
+    return a.apelido.localeCompare(b.apelido, 'pt-BR');
+  });
+
+  var posicao = 0;
+  return ordenados.map(function (p, i) {
+    if (i === 0 || p.doacoes !== ordenados[i - 1].doacoes) {
+      posicao = i + 1;
+    }
+    return Object.assign({}, p, { posicao: posicao });
+  });
+}
+
 function calcularNivel(totalDoacoes, niveis) {
   var ordenados = niveis.slice().sort(function (a, b) {
     return a.minimoDoacoes - b.minimoDoacoes;
@@ -181,6 +198,6 @@ if (typeof module !== 'undefined') {
   module.exports = {
     lerData, formatarData, somarDias, somarMeses, diferencaEmDias, hojeEmCampinaGrande,
     dataValida, idadeEm, formatarDataBR, REGRAS, calcularProximaDoacao, verificarAptidao,
-    calcularImpacto, formatarVolume, ML_POR_DOACAO, calcularNivel, calcularSequencia, avaliarConquistas, montarResumoDoador
+    calcularImpacto, formatarVolume, ML_POR_DOACAO, montarRanking, calcularNivel, calcularSequencia, avaliarConquistas, montarResumoDoador
   };
 }

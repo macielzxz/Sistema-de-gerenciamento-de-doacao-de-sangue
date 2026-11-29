@@ -7,7 +7,14 @@ var CHAVE_DADOS = 'doacao_dados_locais';
 var MODO_TESTE = true;
 
 var HEMOCENTROS_LOCAIS = [
-  { id: 1, nome: 'Hemocentro Regional de Campina Grande', cidade: 'Campina Grande', endereco: null, telefone: null }
+  {
+    id: 1,
+    nome: 'Hemocentro Regional de Campina Grande',
+    cidade: 'Campina Grande',
+    endereco: 'Rua Professora Eutécia Vital Ribeiro, s/n, Catolé, Campina Grande - PB, CEP 58104-460',
+    telefone: '(83) 3344-5475',
+    funcionamento: 'Segunda a sexta, das 7h às 18h'
+  }
 ];
 
 var NIVEIS_LOCAIS = [
@@ -28,6 +35,8 @@ var CONQUISTAS_LOCAIS = [
 var TIPOS_SANGUINEOS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 var IDADE_MINIMA = 16; 
 
+var LIMITE_RANKING = 10;
+
 function hashSimples(texto) {
   var h = 2166136261;
   for (var i = 0; i < texto.length; i++) {
@@ -47,21 +56,43 @@ function criarDoacaoLocal(id, doadorId, dia, status) {
   };
 }
 
+function criarDoacoesDemo(primeiroId, doadorId, dias) {
+  return dias.map(function (dia, i) {
+    return criarDoacaoLocal(primeiroId + i, doadorId, dia, 'confirmada');
+  });
+}
+
 function dadosIniciais() {
+  var senha = hashSimples('senha1234');
+  var doacoes = [
+    criarDoacaoLocal(3, 2, '2025-09-12', 'confirmada'),
+    criarDoacaoLocal(4, 2, '2026-01-20', 'confirmada'),
+    criarDoacaoLocal(5, 2, '2026-05-02', 'confirmada')
+  ].concat(
+    criarDoacoesDemo(20, 11, ['2024-02-10', '2024-04-15', '2024-06-20', '2024-08-30', '2024-11-05', '2025-01-15', '2025-04-01']),
+    criarDoacoesDemo(30, 12, ['2024-03-01', '2024-06-10', '2024-09-20', '2025-01-05', '2025-04-20']),
+    criarDoacoesDemo(40, 13, ['2025-02-01', '2025-05-10', '2025-08-20']),
+    criarDoacoesDemo(50, 14, ['2025-06-01', '2025-10-15'])
+  );
+
   return {
-    ultimoId: 10,
+    ultimoId: 100,
     usuarios: [
-      { id: 1, nome: 'Atendente Demo', email: 'atendente@exemplo.com', senhaHash: hashSimples('senha1234'), perfil: 'atendente', hemocentroId: 1 },
-      { id: 2, nome: 'Ana Souza', email: 'ana@exemplo.com', senhaHash: hashSimples('senha1234'), perfil: 'doador', hemocentroId: null }
+      { id: 1, nome: 'Atendente Demo', email: 'atendente@exemplo.com', senhaHash: senha, perfil: 'atendente', hemocentroId: 1 },
+      { id: 2, nome: 'Ana Souza', email: 'ana@exemplo.com', senhaHash: senha, perfil: 'doador', hemocentroId: null },
+      { id: 11, nome: 'Carlos Lima', email: 'carlos@exemplo.com', senhaHash: senha, perfil: 'doador', hemocentroId: null },
+      { id: 12, nome: 'Marina Alves', email: 'marina@exemplo.com', senhaHash: senha, perfil: 'doador', hemocentroId: null },
+      { id: 13, nome: 'Pedro Santos', email: 'pedro@exemplo.com', senhaHash: senha, perfil: 'doador', hemocentroId: null },
+      { id: 14, nome: 'Julia Costa', email: 'julia@exemplo.com', senhaHash: senha, perfil: 'doador', hemocentroId: null }
     ],
     doadores: [
-      { usuarioId: 2, sexo: 'F', tipoSanguineo: 'O+', dataNascimento: '1998-03-12', cidade: 'Campina Grande' }
+      { usuarioId: 2, sexo: 'F', tipoSanguineo: 'O+', dataNascimento: '1998-03-12', cidade: 'Campina Grande', participaRanking: false, apelido: null },
+      { usuarioId: 11, sexo: 'M', tipoSanguineo: 'A+', dataNascimento: '1990-07-21', cidade: 'Campina Grande', participaRanking: true, apelido: 'Carlão CG' },
+      { usuarioId: 12, sexo: 'F', tipoSanguineo: 'B+', dataNascimento: '1995-11-02', cidade: 'Campina Grande', participaRanking: true, apelido: 'Marina A.' },
+      { usuarioId: 13, sexo: 'M', tipoSanguineo: 'O-', dataNascimento: '2001-01-30', cidade: 'Campina Grande', participaRanking: true, apelido: 'PedroS' },
+      { usuarioId: 14, sexo: 'F', tipoSanguineo: 'AB+', dataNascimento: '1999-09-09', cidade: 'Campina Grande', participaRanking: false, apelido: null }
     ],
-    doacoes: [
-      criarDoacaoLocal(3, 2, '2025-09-12', 'confirmada'),
-      criarDoacaoLocal(4, 2, '2026-01-20', 'confirmada'),
-      criarDoacaoLocal(5, 2, '2026-05-02', 'confirmada')
-    ],
+    doacoes: doacoes,
     conquistas: [{ doadorId: 2, codigo: 'primeira_doacao' }]
   };
 }
@@ -147,7 +178,7 @@ function cadastrarLocal(dados, b) {
 
   dados.ultimoId++;
   dados.usuarios.push({ id: dados.ultimoId, nome: nome, email: email, senhaHash: hashSimples(senha), perfil: 'doador', hemocentroId: null });
-  dados.doadores.push({ usuarioId: dados.ultimoId, sexo: b.sexo, tipoSanguineo: b.tipoSanguineo, dataNascimento: nascimento, cidade: cidade });
+  dados.doadores.push({ usuarioId: dados.ultimoId, sexo: b.sexo, tipoSanguineo: b.tipoSanguineo, dataNascimento: nascimento, cidade: cidade, participaRanking: false, apelido: null });
   salvarDados(dados);
   return { mensagem: 'Conta criada! Entre com o seu e-mail e a sua senha.' };
 }
@@ -313,6 +344,65 @@ function marcarFalta(dados, usuario, id) {
   return { mensagem: 'Falta registrada.' };
 }
 
+function rankingLocal(dados, usuarioId) {
+  var eu = acharPorId(dados.doadores, 'usuarioId', usuarioId);
+  if (!eu) throw falhar(404, 'Doador não encontrado.');
+
+  var participantes = [];
+  dados.doadores.forEach(function (d) {
+    var total = datasConfirmadas(dados, d.usuarioId).length;
+    if (d.participaRanking === true && total > 0) {
+      participantes.push({ usuarioId: d.usuarioId, apelido: d.apelido, doacoes: total });
+    }
+  });
+
+  var ordenados = montarRanking(participantes);
+  var minhaLinha = acharPorId(ordenados, 'usuarioId', usuarioId);
+
+  return {
+    total: ordenados.length,
+    participantes: ordenados.slice(0, LIMITE_RANKING).map(function (p) {
+      var nivel = calcularNivel(p.doacoes, NIVEIS_LOCAIS).atual;
+      return {
+        posicao: p.posicao,
+        apelido: p.apelido,
+        doacoes: p.doacoes,
+        nivel: nivel ? nivel.nome : 'Sem nível',
+        souEu: p.usuarioId === usuarioId
+      };
+    }),
+    eu: {
+      participa: eu.participaRanking === true,
+      apelido: eu.apelido || '',
+      posicao: minhaLinha ? minhaLinha.posicao : null,
+      doacoes: datasConfirmadas(dados, usuarioId).length
+    }
+  };
+}
+
+function definirRankingLocal(dados, usuarioId, b) {
+  var participa = b.participa === true;
+  var apelido = String(b.apelido || '').trim();
+
+  if (participa) {
+    if (apelido.length < 3 || apelido.length > 20) throw falhar(400, 'O apelido precisa ter de 3 a 20 caracteres.');
+    if (!/^[A-Za-zÀ-ÿ0-9 ._-]+$/.test(apelido)) throw falhar(400, 'Use só letras, números, espaço, ponto, hífen ou sublinhado no apelido.');
+
+    var emUso = dados.doadores.some(function (d) {
+      return d.usuarioId !== usuarioId && d.participaRanking === true && String(d.apelido).toLowerCase() === apelido.toLowerCase();
+    });
+    if (emUso) throw falhar(409, 'Esse apelido já está em uso.');
+  }
+
+  var doador = acharPorId(dados.doadores, 'usuarioId', usuarioId);
+  doador.participaRanking = participa;
+  if (participa) {
+    doador.apelido = apelido;
+  }
+  salvarDados(dados);
+  return { mensagem: participa ? 'Você agora aparece no ranking.' : 'Você saiu do ranking.' };
+}
+
 function estatisticasGerais(dados) {
   var confirmadas = dados.doacoes.filter(function (d) { return d.status === 'confirmada'; });
   return calcularImpacto(confirmadas.length);
@@ -327,6 +417,12 @@ async function chamarApiLocal(metodo, url, corpo, sessao) {
   if (rota === 'POST /api/auth/login') return entrarLocal(dados, corpo || {});
   if (rota === 'GET /api/hemocentros') return HEMOCENTROS_LOCAIS;
   if (rota === 'GET /api/estatisticas') return estatisticasGerais(dados);
+  if (rota === 'GET /api/ranking') {
+    return rankingLocal(dados, exigir(sessao, ['doador']).id);
+  }
+  if (rota === 'POST /api/doador/ranking') {
+    return definirRankingLocal(dados, exigir(sessao, ['doador']).id, corpo || {});
+  }
 
   if (rota === 'GET /api/doador/resumo') {
     return resumoDoDoador(dados, exigir(sessao, ['doador']).id);

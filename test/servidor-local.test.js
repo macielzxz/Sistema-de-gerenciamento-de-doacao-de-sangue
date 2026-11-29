@@ -143,7 +143,7 @@ test('com o modo teste desligado, so confirma a partir do dia agendado', async (
 
 test('estatisticas gerais contam so doacoes confirmadas e nao exigem login', async () => {
   const antes = await chamar('GET', '/api/estatisticas');
-  assert.deepEqual(antes, { doacoes: 3, pessoasAjudadas: 12, mlDoados: 1350 });
+  assert.deepEqual(antes, { doacoes: 20, pessoasAjudadas: 80, mlDoados: 9000 });
 
   await chamar('POST', '/api/auth/cadastro', novo);
   const doador = await entrar(novo.email, novo.senha);
@@ -151,8 +151,56 @@ test('estatisticas gerais contam so doacoes confirmadas e nao exigem login', asy
   const amanha = somarDias(hojeEmCampinaGrande(), 1) + 'T10:00';
   const { id } = await chamar('POST', '/api/doacoes/agendar', { hemocentroId: 1, dataHora: amanha }, doador);
 
-  assert.equal((await chamar('GET', '/api/estatisticas')).doacoes, 3); // agendada ainda nao conta
+  assert.equal((await chamar('GET', '/api/estatisticas')).doacoes, 20); // agendada ainda nao conta
 
   await chamar('POST', `/api/atendente/doacoes/${id}/confirmar`, null, atendente);
-  assert.deepEqual(await chamar('GET', '/api/estatisticas'), { doacoes: 4, pessoasAjudadas: 16, mlDoados: 1800 });
+  assert.deepEqual(await chamar('GET', '/api/estatisticas'), { doacoes: 21, pessoasAjudadas: 84, mlDoados: 9450 });
+});
+
+test('ranking: so aparece quem participa, com apelido, e a area e protegida', async () => {
+  await assert.rejects(chamar('GET', '/api/ranking'), falhaCom(401));
+
+  const ana = await entrar('ana@exemplo.com', 'senha1234');
+  const atendente = await entrar('atendente@exemplo.com', 'senha1234');
+  await assert.rejects(chamar('GET', '/api/ranking', null, atendente), falhaCom(403));
+
+  const antes = await chamar('GET', '/api/ranking', null, ana);
+  assert.equal(antes.total, 3);
+  assert.deepEqual(antes.participantes.map((p) => p.apelido), ['Carlão CG', 'Marina A.', 'PedroS']);
+  assert.equal(antes.participantes[0].posicao, 1);
+  assert.equal(antes.participantes[0].nivel, 'Prata');
+  assert.deepEqual(antes.eu, { participa: false, apelido: '', posicao: null, doacoes: 3 });
+
+  const definir = (corpo) => chamar('POST', '/api/doador/ranking', corpo, ana);
+  await assert.rejects(definir({ participa: true, apelido: 'ab' }), falhaCom(400));
+  await assert.rejects(definir({ participa: true, apelido: 'Ana <script>' }), falhaCom(400));
+  await assert.rejects(definir({ participa: true, apelido: 'pedros' }), falhaCom(409)); // em uso, sem diferenciar maiusculas
+  await definir({ participa: true, apelido: 'Ana CG' });
+
+  const depois = await chamar('GET', '/api/ranking', null, ana);
+  assert.equal(depois.total, 4);
+  assert.deepEqual(depois.eu, { participa: true, apelido: 'Ana CG', posicao: 3, doacoes: 3 });
+  assert.deepEqual(depois.participantes.filter((p) => p.posicao === 3).map((p) => p.apelido), ['Ana CG', 'PedroS']);
+  assert.equal(depois.participantes.find((p) => p.souEu).apelido, 'Ana CG');
+
+  await definir({ participa: false });
+  assert.equal((await chamar('GET', '/api/ranking', null, ana)).total, 3);
+});
+
+test('ranking: quem ainda nao doou participa mas nao aparece na lista', async () => {
+  await chamar('POST', '/api/auth/cadastro', novo);
+  const maria = await entrar(novo.email, novo.senha);
+  await chamar('POST', '/api/doador/ranking', { participa: true, apelido: 'Maria Nova' }, maria);
+
+  const r = await chamar('GET', '/api/ranking', null, maria);
+  assert.equal(r.total, 3);
+  assert.deepEqual(r.eu, { participa: true, apelido: 'Maria Nova', posicao: null, doacoes: 0 });
+});
+
+test('lista de hemocentros e publica e tem endereco, telefone e horario', async () => {
+  const lista = await chamar('GET', '/api/hemocentros');
+  assert.equal(lista.length, 1);
+  assert.match(lista[0].endereco, /Eutécia Vital Ribeiro/);
+  assert.match(lista[0].telefone, /^\(83\)/);
+  assert.ok(lista[0].funcionamento);
 });

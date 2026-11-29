@@ -18,3 +18,14 @@ async function carregarNumeros() {
     console.warn('Não foi possível carregar os números gerais: ' + erro.message);
   }
 }
+
+carregarMapa();
+
+async function carregarMapa() {
+  try {
+    var hemocentros = await chamarApi('GET', '/api/hemocentros');
+    desenharMapa('mapaHome', hemocentros);
+  } catch (erro) {
+    console.warn('Não foi possível carregar o mapa: ' + erro.message);
+  }
+}

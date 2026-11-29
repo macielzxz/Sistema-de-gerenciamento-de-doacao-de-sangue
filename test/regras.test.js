@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 
 const {
   calcularProximaDoacao, verificarAptidao, calcularImpacto, calcularNivel,
-  calcularSequencia, avaliarConquistas, montarResumoDoador, dataValida, idadeEm, formatarVolume
+  calcularSequencia, avaliarConquistas, montarResumoDoador, dataValida, idadeEm, formatarVolume, montarRanking
 } = require('../frontend/js/regras.js');
 
 const NIVEIS = [
@@ -116,4 +116,14 @@ test('resumo do doador', () => {
   assert.equal(r.nivel.atual.nome, 'Iniciante');
   assert.equal(r.impacto.pessoasAjudadas, 4);
   assert.deepEqual(r.conquistas, ['primeira_doacao']);
+});
+
+test('ranking ordena por doacoes e empata na mesma posicao', () => {
+  const r = montarRanking([
+    { apelido: 'Bia', doacoes: 3 },
+    { apelido: 'Ana', doacoes: 3 },
+    { apelido: 'Caio', doacoes: 5 },
+    { apelido: 'Davi', doacoes: 1 }
+  ]);
+  assert.deepEqual(r.map((p) => [p.apelido, p.posicao]), [['Caio', 1], ['Ana', 2], ['Bia', 2], ['Davi', 4]]);
 });
