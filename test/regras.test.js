@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 
 const {
   calcularProximaDoacao, verificarAptidao, calcularImpacto, calcularNivel,
-  calcularSequencia, avaliarConquistas, montarResumoDoador, dataValida, idadeEm, formatarVolume, montarRanking
+  calcularSequencia, avaliarConquistas, montarResumoDoador, dataValida, idadeEm, formatarVolume, montarRanking, calcularBeneficios, statusBeneficio
 } = require('../frontend/js/regras.js');
 
 const NIVEIS = [
@@ -126,4 +126,19 @@ test('ranking ordena por doacoes e empata na mesma posicao', () => {
     { apelido: 'Davi', doacoes: 1 }
   ]);
   assert.deepEqual(r.map((p) => [p.apelido, p.posicao]), [['Caio', 1], ['Ana', 2], ['Bia', 2], ['Davi', 4]]);
+});
+
+test('beneficio de transporte so a partir da 2a doacao', () => {
+  assert.deepEqual(calcularBeneficios(0, 0), { ganhos: 0, resgatados: 0, disponiveis: 0 });
+  assert.deepEqual(calcularBeneficios(1, 0), { ganhos: 0, resgatados: 0, disponiveis: 0 });
+  assert.deepEqual(calcularBeneficios(2, 0), { ganhos: 1, resgatados: 0, disponiveis: 1 });
+  assert.deepEqual(calcularBeneficios(5, 3), { ganhos: 4, resgatados: 3, disponiveis: 1 });
+  assert.equal(calcularBeneficios(2, 5).disponiveis, 0);
+});
+
+test('status do beneficio: ativo, usado ou expirado', () => {
+  const b = { status: 'ativo', validoAte: '2026-12-10' };
+  assert.equal(statusBeneficio(b, '2026-12-10'), 'ativo');
+  assert.equal(statusBeneficio(b, '2026-12-11'), 'expirado');
+  assert.equal(statusBeneficio({ ...b, status: 'usado' }, '2026-12-01'), 'usado');
 });

@@ -94,6 +94,7 @@ function dadosIniciais() {
     ],
     doacoes: doacoes,
     conquistas: [{ doadorId: 2, codigo: 'primeira_doacao' }],
+    beneficios: [],
     depoimentos: [
       { id: 60, texto: 'Precisei de uma transfusão depois de uma cirurgia e fui atendido com muito cuidado. Quero agradecer a quem doa sem nem saber quem vai ajudar.', origem: 'Paciente atendido em Campina Grande', data: '2026-10-20', exemplo: true },
       { id: 61, texto: 'Meu pai ficou internado e recebeu sangue na hora em que mais precisava. Hoje ele está em casa, com a família. Obrigada, doadores.', origem: 'Filha de paciente', data: '2026-11-02', exemplo: true },
@@ -238,7 +239,8 @@ function resumoDoDoador(dados, usuarioId) {
     sequencia: resumo.sequencia,
     conquistas: conquistas,
     agendamento: agendamento,
-    historico: historico
+    historico: historico,
+    beneficios: { disponiveis: calcularBeneficios(datas.length, beneficiosDoDoador(dados, usuarioId).length).disponiveis }
   };
 }
 
@@ -454,6 +456,89 @@ function removerDepoimentoLocal(dados, id) {
   return { mensagem: 'Depoimento removido.' };
 }
 
+function beneficiosDoDoador(dados, usuarioId) {
+  return (dados.beneficios || []).filter(function (b) { return b.doadorId === usuarioId; });
+}
+
+function gerarCodigoBeneficio(id, tipo) {
+  var numero = 100000 + (Number(hashSimples(tipo + id)) % 900000);
+  return 'DOE-' + (tipo === 'app' ? 'APP' : 'BUS') + '-' + numero;
+}
+
+function resumoBeneficios(dados, usuarioId) {
+  var doacoes = datasConfirmadas(dados, usuarioId).length;
+  var meus = beneficiosDoDoador(dados, usuarioId);
+  var calculo = calcularBeneficios(doacoes, meus.length);
+  var hoje = hojeEmCampinaGrande();
+
+  return {
+    doacoes: doacoes,
+    ganhos: calculo.ganhos,
+    resgatados: calculo.resgatados,
+    disponiveis: calculo.disponiveis,
+    tipos: Object.keys(TIPOS_BENEFICIO).map(function (tipo) {
+      return { tipo: tipo, nome: TIPOS_BENEFICIO[tipo].nome, descricao: TIPOS_BENEFICIO[tipo].descricao };
+    }),
+    beneficios: meus
+      .slice()
+      .sort(function (a, b) { return b.id - a.id; })
+      .map(function (b) {
+        return {
+          id: b.id,
+          tipo: b.tipo,
+          nome: TIPOS_BENEFICIO[b.tipo].nome,
+          codigo: b.codigo,
+          validoAte: b.validoAte,
+          status: statusBeneficio(b, hoje)
+        };
+      })
+  };
+}
+
+function resgatarBeneficioLocal(dados, usuarioId, b) {
+  var tipo = String(b.tipo || '');
+  if (!Object.prototype.hasOwnProperty.call(TIPOS_BENEFICIO, tipo)) throw falhar(400, 'Escolha o tipo de benefício.');
+
+  if (resumoBeneficios(dados, usuarioId).disponiveis <= 0) {
+    throw falhar(409, 'Você ainda não tem benefício disponível. Ele é liberado a partir da 2ª doação confirmada.');
+  }
+
+  var hoje = hojeEmCampinaGrande();
+  var validoAte = somarDias(hoje, VALIDADE_BENEFICIO_DIAS);
+
+  dados.beneficios = dados.beneficios || [];
+  dados.ultimoId++;
+  dados.beneficios.push({
+    id: dados.ultimoId,
+    doadorId: usuarioId,
+    tipo: tipo,
+    codigo: gerarCodigoBeneficio(dados.ultimoId, tipo),
+    criadoEm: hoje,
+    validoAte: validoAte,
+    status: 'ativo'
+  });
+  salvarDados(dados);
+
+  return {
+    id: dados.ultimoId,
+    codigo: gerarCodigoBeneficio(dados.ultimoId, tipo),
+    mensagem: 'Benefício resgatado! Use o código até ' + formatarDataBR(validoAte) + '.'
+  };
+}
+
+function usarBeneficioLocal(dados, usuarioId, id) {
+  var beneficio = acharPorId(dados.beneficios || [], 'id', id);
+  if (!beneficio || beneficio.doadorId !== usuarioId) throw falhar(404, 'Benefício não encontrado.');
+
+  var status = statusBeneficio(beneficio, hojeEmCampinaGrande());
+  if (status === 'usado') throw falhar(409, 'Este benefício já foi usado.');
+  if (status === 'expirado') throw falhar(409, 'Este benefício expirou.');
+
+  beneficio.status = 'usado';
+  salvarDados(dados);
+  return { mensagem: 'Benefício marcado como usado.' };
+}
+
 function estatisticasGerais(dados) {
   var confirmadas = dados.doacoes.filter(function (d) { return d.status === 'confirmada'; });
   return calcularImpacto(confirmadas.length);
@@ -485,6 +570,17 @@ async function chamarApiLocal(metodo, url, corpo, sessao) {
   achou = url.match(/^\/api\/doacoes\/(\d+)\/cancelar$/);
   if (metodo === 'POST' && achou) {
     return cancelarLocal(dados, exigir(sessao, ['doador']).id, Number(achou[1]));
+  }
+
+  if (rota === 'GET /api/beneficios') {
+    return resumoBeneficios(dados, exigir(sessao, ['doador']).id);
+  }
+  if (rota === 'POST /api/beneficios/resgatar') {
+    return resgatarBeneficioLocal(dados, exigir(sessao, ['doador']).id, corpo || {});
+  }
+  achou = url.match(/^\/api\/beneficios\/(\d+)\/usar$/);
+  if (metodo === 'POST' && achou) {
+    return usarBeneficioLocal(dados, exigir(sessao, ['doador']).id, Number(achou[1]));
   }
 
   if (rota === 'GET /api/atendente/agendamentos') {

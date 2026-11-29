@@ -129,6 +129,37 @@ function montarRanking(participantes) {
   });
 }
 
+var VALIDADE_BENEFICIO_DIAS = 30;
+
+var VALOR_VOUCHER_APP = 15;
+
+var TIPOS_BENEFICIO = {
+  app: {
+    nome: 'Voucher de app (Uber ou 99)',
+    descricao: 'Crédito de R$ ' + VALOR_VOUCHER_APP.toFixed(2).replace('.', ',') + ' para ir ou voltar do hemocentro.'
+  },
+  onibus: {
+    nome: 'Passagem de ônibus gratuita',
+    descricao: 'Uma ida e volta de ônibus urbano para ir doar.'
+  }
+};
+
+function calcularBeneficios(totalDoacoes, totalResgatados) {
+  var ganhos = Math.max(0, totalDoacoes - 1);
+  return {
+    ganhos: ganhos,
+    resgatados: totalResgatados,
+    disponiveis: Math.max(0, ganhos - totalResgatados)
+  };
+}
+
+function statusBeneficio(beneficio, hoje) {
+  if (beneficio.status === 'usado') {
+    return 'usado';
+  }
+  return beneficio.validoAte < hoje ? 'expirado' : 'ativo';
+}
+
 function calcularNivel(totalDoacoes, niveis) {
   var ordenados = niveis.slice().sort(function (a, b) {
     return a.minimoDoacoes - b.minimoDoacoes;
@@ -198,6 +229,6 @@ if (typeof module !== 'undefined') {
   module.exports = {
     lerData, formatarData, somarDias, somarMeses, diferencaEmDias, hojeEmCampinaGrande,
     dataValida, idadeEm, formatarDataBR, REGRAS, calcularProximaDoacao, verificarAptidao,
-    calcularImpacto, formatarVolume, ML_POR_DOACAO, montarRanking, calcularNivel, calcularSequencia, avaliarConquistas, montarResumoDoador
+    calcularImpacto, formatarVolume, ML_POR_DOACAO, montarRanking, VALIDADE_BENEFICIO_DIAS, TIPOS_BENEFICIO, calcularBeneficios, statusBeneficio, calcularNivel, calcularSequencia, avaliarConquistas, montarResumoDoador
   };
 }

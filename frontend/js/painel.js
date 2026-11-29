@@ -76,6 +76,9 @@ function desenharCartoes(dados) {
       ' vez(es), um total de ' + formatarVolume(dados.impacto.mlDoados) + ' de sangue.';
   }
 
+  var disponiveis = dados.beneficios.disponiveis;
+  var textoBeneficio = disponiveis > 0 ? 'Resgatar agora' : 'Liberado a partir da 2ª doação';
+
   document.getElementById('cartoes').innerHTML =
     '<div class="card"><p class="muted rotulo">' + icone('Event') + 'Próxima doação</p><p class="numero">' + proxima + '</p>' +
       '<p class="muted">Tipo sanguíneo: ' + limpar(dados.doador.tipoSanguineo) + '</p></div>' +
@@ -83,7 +86,10 @@ function desenharCartoes(dados) {
     '<div class="card"><p class="muted rotulo">' + icone('Favorite') + 'Pessoas ajudadas</p><p class="numero">' + dados.impacto.pessoasAjudadas + '</p>' +
       '<p class="muted">' + textoImpacto + '</p></div>' +
     '<div class="card"><p class="muted rotulo">' + icone('LocalFireDepartment') + 'Sequência em dia</p><p class="numero">' + dados.sequencia.atual + '</p>' +
-      '<p class="muted">Melhor sequência: ' + dados.sequencia.melhor + '</p></div>';
+      '<p class="muted">Melhor sequência: ' + dados.sequencia.melhor + '</p></div>' +
+    '<div class="card"><p class="muted rotulo">' + icone('CardGiftcard') + 'Benefícios de transporte</p><p class="numero">' + disponiveis + '</p>' +
+      '<p class="muted"><a class="link" href="beneficios.html">' + textoBeneficio + '</a></p></div>';
+
 }
 
 function desenharHistorico(lista) {

@@ -57,6 +57,7 @@ test('resumo de quem nunca doou', async () => {
   assert.equal(r.aptidao.apto, true);
   assert.equal(r.nivel.atual, null);
   assert.equal(r.impacto.doacoes, 0);
+  assert.equal(r.beneficios.disponiveis, 0);
   assert.equal(r.conquistas.length, 5);
   assert.equal(r.conquistas.filter((c) => c.ganha).length, 0);
   assert.equal(r.agendamento, null);
@@ -69,6 +70,7 @@ test('resumo da conta de teste Ana', async () => {
   assert.equal(r.doador.nome, 'Ana Souza');
   assert.equal(r.impacto.doacoes, 3);
   assert.equal(r.impacto.mlDoados, 1350);
+  assert.equal(r.beneficios.disponiveis, 2);
   assert.equal(r.nivel.atual.nome, 'Bronze');
   assert.equal(r.historico.length, 3);
   assert.equal(r.historico[0].data, '2026-05-02'); // mais recente primeiro
@@ -235,4 +237,63 @@ test('depoimentos: qualquer pessoa le, so atendente publica e remove, e exige au
   await chamar('POST', `/api/atendente/depoimentos/${id}/remover`, null, atendente);
   await assert.rejects(chamar('POST', `/api/atendente/depoimentos/${id}/remover`, null, atendente), falhaCom(404));
   assert.equal((await chamar('GET', '/api/depoimentos')).length, 4);
+});
+
+test('beneficios: liberados so a partir da 2a doacao, o doador escolhe o tipo e usa o codigo', async () => {
+  await assert.rejects(chamar('GET', '/api/beneficios'), falhaCom(401));
+  const atendente = await entrar('atendente@exemplo.com', 'senha1234');
+  await assert.rejects(chamar('GET', '/api/beneficios', null, atendente), falhaCom(403));
+
+  const ana = await entrar('ana@exemplo.com', 'senha1234'); // 3 doacoes: 2 beneficios
+  const inicio = await chamar('GET', '/api/beneficios', null, ana);
+  assert.deepEqual([inicio.doacoes, inicio.ganhos, inicio.disponiveis], [3, 2, 2]);
+  assert.deepEqual(inicio.tipos.map((t) => t.tipo), ['app', 'onibus']);
+
+  const resgatar = (corpo) => chamar('POST', '/api/beneficios/resgatar', corpo, ana);
+  await assert.rejects(resgatar({ tipo: 'foguete' }), falhaCom(400));
+  await assert.rejects(resgatar({ tipo: 'constructor' }), falhaCom(400));
+
+  const app = await resgatar({ tipo: 'app' });
+  assert.match(app.codigo, /^DOE-APP-\d{6}$/);
+  const onibus = await resgatar({ tipo: 'onibus' });
+  assert.match(onibus.codigo, /^DOE-BUS-\d{6}$/);
+  await assert.rejects(resgatar({ tipo: 'app' }), (e) => e.status === 409 && /2ª doação/.test(e.message));
+
+  const depois = await chamar('GET', '/api/beneficios', null, ana);
+  assert.equal(depois.disponiveis, 0);
+  assert.deepEqual(depois.beneficios.map((b) => [b.tipo, b.status]), [['onibus', 'ativo'], ['app', 'ativo']]);
+
+  const usar = (id, sessao) => chamar('POST', `/api/beneficios/${id}/usar`, null, sessao);
+  await usar(app.id, ana);
+  await assert.rejects(usar(app.id, ana), falhaCom(409));
+  await assert.rejects(usar(99999, ana), falhaCom(404));
+  const final = await chamar('GET', '/api/beneficios', null, ana);
+  assert.equal(final.beneficios.find((b) => b.id === app.id).status, 'usado');
+});
+
+test('beneficios: quem nao doou 2 vezes nao resgata e ninguem usa o beneficio de outra pessoa', async () => {
+  await chamar('POST', '/api/auth/cadastro', novo);
+  const maria = await entrar(novo.email, novo.senha);
+  const inicio = await chamar('GET', '/api/beneficios', null, maria);
+  assert.deepEqual([inicio.doacoes, inicio.disponiveis], [0, 0]);
+  await assert.rejects(chamar('POST', '/api/beneficios/resgatar', { tipo: 'app' }, maria), falhaCom(409));
+
+  const ana = await entrar('ana@exemplo.com', 'senha1234');
+  const { id } = await chamar('POST', '/api/beneficios/resgatar', { tipo: 'onibus' }, ana);
+  await assert.rejects(chamar('POST', `/api/beneficios/${id}/usar`, null, maria), falhaCom(404));
+});
+
+test('beneficios: vencido nao pode ser usado e o credito nao volta', async () => {
+  const ana = await entrar('ana@exemplo.com', 'senha1234');
+  const { id } = await chamar('POST', '/api/beneficios/resgatar', { tipo: 'app' }, ana);
+
+  const chave = 'doacao_dados_locais';
+  const dados = JSON.parse(memoria[chave]);
+  dados.beneficios.find((b) => b.id === id).validoAte = '2020-01-01';
+  memoria[chave] = JSON.stringify(dados);
+
+  const r = await chamar('GET', '/api/beneficios', null, ana);
+  assert.equal(r.beneficios[0].status, 'expirado');
+  assert.equal(r.disponiveis, 1);
+  await assert.rejects(chamar('POST', `/api/beneficios/${id}/usar`, null, ana), (e) => e.status === 409 && /expirou/.test(e.message));
 });
