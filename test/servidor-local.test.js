@@ -68,6 +68,7 @@ test('resumo da conta de teste Ana', async () => {
 
   assert.equal(r.doador.nome, 'Ana Souza');
   assert.equal(r.impacto.doacoes, 3);
+  assert.equal(r.impacto.mlDoados, 1350);
   assert.equal(r.nivel.atual.nome, 'Bronze');
   assert.equal(r.historico.length, 3);
   assert.equal(r.historico[0].data, '2026-05-02'); // mais recente primeiro
@@ -138,4 +139,20 @@ test('com o modo teste desligado, so confirma a partir do dia agendado', async (
   } finally {
     definirModoTeste(true);
   }
+});
+
+test('estatisticas gerais contam so doacoes confirmadas e nao exigem login', async () => {
+  const antes = await chamar('GET', '/api/estatisticas');
+  assert.deepEqual(antes, { doacoes: 3, pessoasAjudadas: 12, mlDoados: 1350 });
+
+  await chamar('POST', '/api/auth/cadastro', novo);
+  const doador = await entrar(novo.email, novo.senha);
+  const atendente = await entrar('atendente@exemplo.com', 'senha1234');
+  const amanha = somarDias(hojeEmCampinaGrande(), 1) + 'T10:00';
+  const { id } = await chamar('POST', '/api/doacoes/agendar', { hemocentroId: 1, dataHora: amanha }, doador);
+
+  assert.equal((await chamar('GET', '/api/estatisticas')).doacoes, 3); // agendada ainda nao conta
+
+  await chamar('POST', `/api/atendente/doacoes/${id}/confirmar`, null, atendente);
+  assert.deepEqual(await chamar('GET', '/api/estatisticas'), { doacoes: 4, pessoasAjudadas: 16, mlDoados: 1800 });
 });

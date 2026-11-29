@@ -313,6 +313,11 @@ function marcarFalta(dados, usuario, id) {
   return { mensagem: 'Falta registrada.' };
 }
 
+function estatisticasGerais(dados) {
+  var confirmadas = dados.doacoes.filter(function (d) { return d.status === 'confirmada'; });
+  return calcularImpacto(confirmadas.length);
+}
+
 async function chamarApiLocal(metodo, url, corpo, sessao) {
   var dados = lerDados();
   var rota = metodo + ' ' + url;
@@ -321,6 +326,7 @@ async function chamarApiLocal(metodo, url, corpo, sessao) {
   if (rota === 'POST /api/auth/cadastro') return cadastrarLocal(dados, corpo || {});
   if (rota === 'POST /api/auth/login') return entrarLocal(dados, corpo || {});
   if (rota === 'GET /api/hemocentros') return HEMOCENTROS_LOCAIS;
+  if (rota === 'GET /api/estatisticas') return estatisticasGerais(dados);
 
   if (rota === 'GET /api/doador/resumo') {
     return resumoDoDoador(dados, exigir(sessao, ['doador']).id);

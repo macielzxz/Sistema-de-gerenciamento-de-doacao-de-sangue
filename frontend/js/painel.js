@@ -69,12 +69,18 @@ function desenharCartoes(dados) {
       '<p class="muted">Faltam ' + nivel.faltam + ' doação(ões) para ' + limpar(nivel.proximo.nome) + '</p>';
   }
 
+  var textoImpacto = 'Faça a sua primeira doação para começar a ajudar pessoas.';
+  if (total > 0) {
+    textoImpacto = 'Estimativa de até ' + PESSOAS_POR_DOACAO + ' pessoas por doação. Você já doou ' + total +
+      ' vez(es), um total de ' + formatarVolume(dados.impacto.mlDoados) + ' de sangue.';
+  }
+
   document.getElementById('cartoes').innerHTML =
     '<div class="card"><p class="muted rotulo">' + icone('Event') + 'Próxima doação</p><p class="numero">' + proxima + '</p>' +
       '<p class="muted">Tipo sanguíneo: ' + limpar(dados.doador.tipoSanguineo) + '</p></div>' +
     '<div class="card"><p class="muted rotulo">' + icone('TrendingUp') + 'Seu nível</p><p class="numero">' + limpar(nomeNivel) + '</p>' + progresso + '</div>' +
-    '<div class="card"><p class="muted rotulo">' + icone('Favorite') + 'Seu impacto</p><p class="numero">' + total + ' doações</p>' +
-      '<p class="muted">Você já doou ' + total + ' vez(es), ajudando até ' + dados.impacto.pessoasAjudadas + ' pessoas.</p></div>' +
+    '<div class="card"><p class="muted rotulo">' + icone('Favorite') + 'Pessoas ajudadas</p><p class="numero">' + dados.impacto.pessoasAjudadas + '</p>' +
+      '<p class="muted">' + textoImpacto + '</p></div>' +
     '<div class="card"><p class="muted rotulo">' + icone('LocalFireDepartment') + 'Sequência em dia</p><p class="numero">' + dados.sequencia.atual + '</p>' +
       '<p class="muted">Melhor sequência: ' + dados.sequencia.melhor + '</p></div>';
 }

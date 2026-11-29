@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 
 const {
   calcularProximaDoacao, verificarAptidao, calcularImpacto, calcularNivel,
-  calcularSequencia, avaliarConquistas, montarResumoDoador, dataValida, idadeEm
+  calcularSequencia, avaliarConquistas, montarResumoDoador, dataValida, idadeEm, formatarVolume
 } = require('../frontend/js/regras.js');
 
 const NIVEIS = [
@@ -70,7 +70,15 @@ test('datas validas e idade', () => {
 
 
 test('impacto', () => {
-  assert.deepEqual(calcularImpacto(3), { doacoes: 3, pessoasAjudadas: 12 });
+  assert.deepEqual(calcularImpacto(3), { doacoes: 3, pessoasAjudadas: 12, mlDoados: 1350 });
+});
+
+test('formata o volume de sangue', () => {
+  assert.equal(formatarVolume(0), '0 ml');
+  assert.equal(formatarVolume(450), '450 ml');
+  assert.equal(formatarVolume(1000), '1 litro');
+  assert.equal(formatarVolume(1350), '1,35 litros');
+  assert.equal(formatarVolume(2250), '2,25 litros');
 });
 
 test('nivel', () => {

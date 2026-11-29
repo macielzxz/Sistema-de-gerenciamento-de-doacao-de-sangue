@@ -92,10 +92,24 @@ function verificarAptidao(sexo, datasDasDoacoes, hoje) {
 
 var PESSOAS_POR_DOACAO = 4;
 
+var ML_POR_DOACAO = 450;
+
 var MARGEM_VOLTA_DIAS = 7;
 
 function calcularImpacto(totalDoacoes) {
-  return { doacoes: totalDoacoes, pessoasAjudadas: totalDoacoes * PESSOAS_POR_DOACAO };
+  return {
+    doacoes: totalDoacoes,
+    pessoasAjudadas: totalDoacoes * PESSOAS_POR_DOACAO,
+    mlDoados: totalDoacoes * ML_POR_DOACAO
+  };
+}
+
+function formatarVolume(ml) {
+  if (ml < 1000) {
+    return ml + ' ml';
+  }
+  var litros = String(Math.round(ml / 10) / 100).replace('.', ',');
+  return litros + (ml === 1000 ? ' litro' : ' litros');
 }
 
 function calcularNivel(totalDoacoes, niveis) {
@@ -167,6 +181,6 @@ if (typeof module !== 'undefined') {
   module.exports = {
     lerData, formatarData, somarDias, somarMeses, diferencaEmDias, hojeEmCampinaGrande,
     dataValida, idadeEm, formatarDataBR, REGRAS, calcularProximaDoacao, verificarAptidao,
-    calcularImpacto, calcularNivel, calcularSequencia, avaliarConquistas, montarResumoDoador
+    calcularImpacto, formatarVolume, ML_POR_DOACAO, calcularNivel, calcularSequencia, avaliarConquistas, montarResumoDoador
   };
 }
