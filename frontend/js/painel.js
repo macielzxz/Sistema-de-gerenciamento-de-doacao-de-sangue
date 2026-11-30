@@ -53,7 +53,7 @@ function desenharCartoes(dados) {
   var total = dados.impacto.doacoes;
 
   var proxima = 'Disponível agora';
-  if (apt.proximaData !== null) {
+  if (!apt.apto && apt.proximaData !== null) {
     proxima = formatarDataBR(apt.proximaData);
   }
 

@@ -160,6 +160,47 @@ function statusBeneficio(beneficio, hoje) {
   return beneficio.validoAte < hoje ? 'expirado' : 'ativo';
 }
 
+var NOMES_DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+
+function formatarHora(horaMinuto) {
+  var minutos = horaMinuto.slice(3, 5);
+  return Number(horaMinuto.slice(0, 2)) + 'h' + (minutos === '00' ? '' : minutos);
+}
+
+// atendimento = { dias: [1, 2, 3, 4, 5], abre: '07:00', fecha: '18:00' } (dias: 0 = domingo ... 6 = sabado)
+function descreverFuncionamento(atendimento) {
+  var dias = atendimento.dias.slice().sort(function (a, b) { return a - b; });
+  var seguidos = dias.every(function (dia, i) { return i === 0 || dia === dias[i - 1] + 1; });
+  var nomes = dias.map(function (dia) { return NOMES_DIAS[dia]; });
+  var texto;
+
+  if (nomes.length === 1) {
+    texto = nomes[0];
+  } else if (seguidos && nomes.length > 2) {
+    texto = nomes[0] + ' a ' + nomes[nomes.length - 1];
+  } else {
+    texto = nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1];
+  }
+
+  texto = texto.charAt(0).toUpperCase() + texto.slice(1);
+  return texto + ', das ' + formatarHora(atendimento.abre) + ' às ' + formatarHora(atendimento.fecha);
+}
+
+// dataHora no formato 'AAAA-MM-DDTHH:MM'. Devolve a mensagem de erro, ou null se estiver dentro do atendimento.
+function validarHorarioAtendimento(dataHora, atendimento) {
+  var dia = lerData(dataHora.slice(0, 10)).getUTCDay();
+  var hora = dataHora.slice(11, 16);
+  var aviso = ' Atendimento: ' + descreverFuncionamento(atendimento) + '.';
+
+  if (atendimento.dias.indexOf(dia) === -1) {
+    return 'O hemocentro não atende neste dia da semana.' + aviso;
+  }
+  if (hora < atendimento.abre || hora >= atendimento.fecha) {
+    return 'Esse horário está fora do atendimento do hemocentro.' + aviso;
+  }
+  return null;
+}
+
 function calcularNivel(totalDoacoes, niveis) {
   var ordenados = niveis.slice().sort(function (a, b) {
     return a.minimoDoacoes - b.minimoDoacoes;
@@ -229,6 +270,6 @@ if (typeof module !== 'undefined') {
   module.exports = {
     lerData, formatarData, somarDias, somarMeses, diferencaEmDias, hojeEmCampinaGrande,
     dataValida, idadeEm, formatarDataBR, REGRAS, calcularProximaDoacao, verificarAptidao,
-    calcularImpacto, formatarVolume, ML_POR_DOACAO, montarRanking, VALIDADE_BENEFICIO_DIAS, TIPOS_BENEFICIO, calcularBeneficios, statusBeneficio, calcularNivel, calcularSequencia, avaliarConquistas, montarResumoDoador
+    calcularImpacto, formatarVolume, ML_POR_DOACAO, montarRanking, VALIDADE_BENEFICIO_DIAS, TIPOS_BENEFICIO, calcularBeneficios, statusBeneficio, descreverFuncionamento, validarHorarioAtendimento, calcularNivel, calcularSequencia, avaliarConquistas, montarResumoDoador
   };
 }

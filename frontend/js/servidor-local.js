@@ -6,6 +6,9 @@ var CHAVE_DADOS = 'doacao_dados_locais';
 
 var MODO_TESTE = true;
 
+// dias: 0 = domingo ... 6 = sabado. Confirme o horario com o hemocentro antes da entrega.
+var ATENDIMENTO_CAMPINA_GRANDE = { dias: [1, 2, 3, 4, 5], abre: '07:00', fecha: '18:00' };
+
 var HEMOCENTROS_LOCAIS = [
   {
     id: 1,
@@ -13,7 +16,8 @@ var HEMOCENTROS_LOCAIS = [
     cidade: 'Campina Grande',
     endereco: 'Rua Professora Eutécia Vital Ribeiro, s/n, Catolé, Campina Grande - PB, CEP 58104-460',
     telefone: '(83) 3344-5475',
-    funcionamento: 'Segunda a sexta, das 7h às 18h'
+    atendimento: ATENDIMENTO_CAMPINA_GRANDE,
+    funcionamento: descreverFuncionamento(ATENDIMENTO_CAMPINA_GRANDE)
   }
 ];
 
@@ -265,7 +269,10 @@ function agendarLocal(dados, usuarioId, b) {
   var quando = new Date(dataHora + ':00-03:00');
   if (isNaN(quando.getTime()) || !dataValida(dataHora.slice(0, 10))) throw falhar(400, 'Data e hora inválidas.');
   if (quando <= new Date()) throw falhar(400, 'Escolha uma data futura.');
-  if (!acharPorId(HEMOCENTROS_LOCAIS, 'id', hemocentroId)) throw falhar(404, 'Hemocentro não encontrado.');
+  var hemocentro = acharPorId(HEMOCENTROS_LOCAIS, 'id', hemocentroId);
+  if (!hemocentro) throw falhar(404, 'Hemocentro não encontrado.');
+  var foraDoHorario = validarHorarioAtendimento(dataHora, hemocentro.atendimento);
+  if (foraDoHorario) throw falhar(400, foraDoHorario);
 
   var doador = acharPorId(dados.doadores, 'usuarioId', usuarioId);
   var aptidao = verificarAptidao(doador.sexo, datasConfirmadas(dados, usuarioId), dataHora.slice(0, 10));

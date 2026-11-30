@@ -9,12 +9,33 @@ global.localStorage = {
 };
 
 const { chamarApiLocal, apagarDadosLocais, definirModoTeste, definirCodificadorDeSenha } = require('../frontend/js/servidor-local.js');
-const { hojeEmCampinaGrande, somarDias } = require('../frontend/js/regras.js');
+const { hojeEmCampinaGrande, somarDias, lerData } = require('../frontend/js/regras.js');
 
 const chamar = (metodo, url, corpo, sessao) => chamarApiLocal(metodo, url, corpo, sessao);
 const falhaCom = (status) => (erro) => erro.status === status;
 
 const novo = { nome: 'Maria da Silva', email: 'maria@teste.com', senha: 'senha1234', sexo: 'F', tipoSanguineo: 'A+', dataNascimento: '2000-05-01', cidade: 'Campina Grande', consentimento: true };
+
+function diaDaSemana(dia) {
+  return lerData(dia).getUTCDay();
+}
+
+// Primeiro dia util (segunda a sexta) a partir de hoje + "dias". O hemocentro so atende em dia util.
+function diaUtil(dias) {
+  let dia = somarDias(hojeEmCampinaGrande(), dias);
+  while (diaDaSemana(dia) === 0 || diaDaSemana(dia) === 6) {
+    dia = somarDias(dia, 1);
+  }
+  return dia;
+}
+
+function proximoDiaDaSemana(diaSemana, aPartirDeDias) {
+  let dia = somarDias(hojeEmCampinaGrande(), aPartirDeDias);
+  while (diaDaSemana(dia) !== diaSemana) {
+    dia = somarDias(dia, 1);
+  }
+  return dia;
+}
 
 async function entrar(email, senha) {
   return chamar('POST', '/api/auth/login', { email, senha });
@@ -80,7 +101,7 @@ test('resumo da conta de teste Ana', async () => {
 test('agendar, nao deixar dois e cancelar', async () => {
   await chamar('POST', '/api/auth/cadastro', novo);
   const sessao = await entrar(novo.email, novo.senha);
-  const amanha = somarDias(hojeEmCampinaGrande(), 1) + 'T10:00';
+  const amanha = diaUtil(1) + 'T10:00';
   const agendar = (corpo) => chamar('POST', '/api/doacoes/agendar', corpo, sessao);
 
   await assert.rejects(agendar({ hemocentroId: 1, dataHora: '2020-01-01T10:00' }), falhaCom(400));
@@ -100,7 +121,7 @@ test('atendente confirma a doacao e o doador ganha recompensas', async () => {
   await chamar('POST', '/api/auth/cadastro', novo);
   const doador = await entrar(novo.email, novo.senha);
   const atendente = await entrar('atendente@exemplo.com', 'senha1234');
-  const amanha = somarDias(hojeEmCampinaGrande(), 1) + 'T10:00';
+  const amanha = diaUtil(1) + 'T10:00';
 
   const { id } = await chamar('POST', '/api/doacoes/agendar', { hemocentroId: 1, dataHora: amanha }, doador);
 
@@ -118,10 +139,10 @@ test('atendente confirma a doacao e o doador ganha recompensas', async () => {
   assert.equal(r.historico.length, 1);
   assert.deepEqual(r.conquistas.filter((c) => c.ganha).map((c) => c.codigo), ['primeira_doacao']);
 
-  const logo = somarDias(hojeEmCampinaGrande(), 10) + 'T10:00';
+  const logo = diaUtil(10) + 'T10:00';
   await assert.rejects(chamar('POST', '/api/doacoes/agendar', { hemocentroId: 1, dataHora: logo }, doador),
     (e) => e.status === 409 && /a partir de/.test(e.message));
-  const depois = somarDias(hojeEmCampinaGrande(), 100) + 'T10:00';
+  const depois = diaUtil(100) + 'T10:00';
   await chamar('POST', '/api/doacoes/agendar', { hemocentroId: 1, dataHora: depois }, doador);
 });
 
@@ -132,7 +153,7 @@ test('com o modo teste desligado, so confirma a partir do dia agendado', async (
     const doador = await entrar(novo.email, novo.senha);
     const atendente = await entrar('atendente@exemplo.com', 'senha1234');
     const { id } = await chamar('POST', '/api/doacoes/agendar',
-      { hemocentroId: 1, dataHora: somarDias(hojeEmCampinaGrande(), 3) + 'T10:00' }, doador);
+      { hemocentroId: 1, dataHora: diaUtil(3) + 'T10:00' }, doador);
 
     await assert.rejects(chamar('POST', `/api/atendente/doacoes/${id}/confirmar`, null, atendente),
       (e) => e.status === 409 && /a partir do dia/.test(e.message));
@@ -150,7 +171,7 @@ test('estatisticas gerais contam so doacoes confirmadas e nao exigem login', asy
   await chamar('POST', '/api/auth/cadastro', novo);
   const doador = await entrar(novo.email, novo.senha);
   const atendente = await entrar('atendente@exemplo.com', 'senha1234');
-  const amanha = somarDias(hojeEmCampinaGrande(), 1) + 'T10:00';
+  const amanha = diaUtil(1) + 'T10:00';
   const { id } = await chamar('POST', '/api/doacoes/agendar', { hemocentroId: 1, dataHora: amanha }, doador);
 
   assert.equal((await chamar('GET', '/api/estatisticas')).doacoes, 20); // agendada ainda nao conta
@@ -204,7 +225,8 @@ test('lista de hemocentros e publica e tem endereco, telefone e horario', async 
   assert.equal(lista.length, 1);
   assert.match(lista[0].endereco, /Eutécia Vital Ribeiro/);
   assert.match(lista[0].telefone, /^\(83\)/);
-  assert.ok(lista[0].funcionamento);
+  assert.equal(lista[0].funcionamento, 'Segunda a sexta, das 7h às 18h');
+  assert.deepEqual(lista[0].atendimento, { dias: [1, 2, 3, 4, 5], abre: '07:00', fecha: '18:00' });
 });
 
 test('depoimentos: qualquer pessoa le, so atendente publica e remove, e exige autorizacao', async () => {
@@ -309,4 +331,25 @@ test('o codificador de senha pode ser trocado (como faz o backend) e volta ao pa
     apagarDadosLocais();
   }
   assert.equal((await entrar('ana@exemplo.com', 'senha1234')).usuario.nome, 'Ana Souza');
+});
+
+test('agendamento so em dia e horario de atendimento do hemocentro', async () => {
+  await chamar('POST', '/api/auth/cadastro', novo);
+  const sessao = await entrar(novo.email, novo.senha);
+  const agendar = (dataHora) => chamar('POST', '/api/doacoes/agendar', { hemocentroId: 1, dataHora }, sessao);
+  const foraDoDia = (e) => e.status === 400 && /não atende neste dia/.test(e.message) && /Segunda a sexta, das 7h às 18h/.test(e.message);
+  const foraDaHora = (e) => e.status === 400 && /fora do atendimento/.test(e.message);
+
+  await assert.rejects(agendar(proximoDiaDaSemana(6, 2) + 'T10:00'), foraDoDia); // sabado
+  await assert.rejects(agendar(proximoDiaDaSemana(0, 2) + 'T10:00'), foraDoDia); // domingo
+
+  const dia = diaUtil(7);
+  await assert.rejects(agendar(dia + 'T06:59'), foraDaHora);
+  await assert.rejects(agendar(dia + 'T18:00'), foraDaHora);
+  await assert.rejects(agendar(dia + 'T23:30'), foraDaHora);
+
+  const ultimo = await agendar(dia + 'T17:59');
+  await chamar('POST', `/api/doacoes/${ultimo.id}/cancelar`, null, sessao);
+  const primeiro = await agendar(dia + 'T07:00');
+  assert.ok(primeiro.id);
 });

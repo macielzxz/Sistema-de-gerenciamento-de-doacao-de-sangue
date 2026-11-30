@@ -69,12 +69,15 @@ function desenharAgendar(dados) {
     '<form id="formAgendar">' +
       '<div class="linha2">' +
         '<div class="campo"><label for="hemocentro">Hemocentro</label><select id="hemocentro">' + opcoes + '</select></div>' +
-        '<div class="campo"><label for="dataHora">Data e hora</label><input id="dataHora" type="datetime-local" min="' + minimo + '" required></div>' +
+        '<div class="campo"><label for="dataHora">Data e hora</label><input id="dataHora" type="datetime-local" step="1800" min="' + minimo + '" required></div>' +
       '</div>' +
+      '<p class="muted" id="dicaHorario" style="margin-bottom:12px"></p>' +
       '<button type="submit" class="btn">' + icone('EventAvailable') + ' Agendar</button>' +
     '</form>';
 
   document.getElementById('formAgendar').addEventListener('submit', agendar);
+  document.getElementById('hemocentro').addEventListener('change', atualizarDicaHorario);
+  atualizarDicaHorario();
 }
 
 async function agendar(evento) {
@@ -99,4 +102,16 @@ async function cancelar(id) {
   } catch (erro) {
     mostrarMensagem(erro.message, 'erro');
   }
+}
+
+function atualizarDicaHorario() {
+  var id = Number(document.getElementById('hemocentro').value);
+  var texto = '';
+
+  for (var i = 0; i < hemocentros.length; i++) {
+    if (hemocentros[i].id === id && hemocentros[i].funcionamento) {
+      texto = 'Atendimento: ' + hemocentros[i].funcionamento + '.';
+    }
+  }
+  document.getElementById('dicaHorario').textContent = texto;
 }

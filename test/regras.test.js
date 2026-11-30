@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 
 const {
   calcularProximaDoacao, verificarAptidao, calcularImpacto, calcularNivel,
-  calcularSequencia, avaliarConquistas, montarResumoDoador, dataValida, idadeEm, formatarVolume, montarRanking, calcularBeneficios, statusBeneficio
+  calcularSequencia, avaliarConquistas, montarResumoDoador, dataValida, idadeEm, formatarVolume, montarRanking, calcularBeneficios, statusBeneficio, descreverFuncionamento, validarHorarioAtendimento
 } = require('../frontend/js/regras.js');
 
 const NIVEIS = [
@@ -141,4 +141,23 @@ test('status do beneficio: ativo, usado ou expirado', () => {
   assert.equal(statusBeneficio(b, '2026-12-10'), 'ativo');
   assert.equal(statusBeneficio(b, '2026-12-11'), 'expirado');
   assert.equal(statusBeneficio({ ...b, status: 'usado' }, '2026-12-01'), 'usado');
+});
+
+test('descreve o funcionamento do hemocentro', () => {
+  assert.equal(descreverFuncionamento({ dias: [1, 2, 3, 4, 5], abre: '07:00', fecha: '18:00' }), 'Segunda a sexta, das 7h às 18h');
+  assert.equal(descreverFuncionamento({ dias: [1, 3, 5], abre: '07:30', fecha: '12:00' }), 'Segunda, quarta e sexta, das 7h30 às 12h');
+  assert.equal(descreverFuncionamento({ dias: [1, 2], abre: '08:00', fecha: '17:00' }), 'Segunda e terça, das 8h às 17h');
+  assert.equal(descreverFuncionamento({ dias: [6], abre: '08:00', fecha: '12:00' }), 'Sábado, das 8h às 12h');
+});
+
+test('horario de atendimento: dia da semana, abertura e fechamento', () => {
+  const atendimento = { dias: [1, 2, 3, 4, 5], abre: '07:00', fecha: '18:00' };
+  // 2026-12-01 e terca, 2026-12-05 e sabado e 2026-12-06 e domingo
+  assert.equal(validarHorarioAtendimento('2026-12-01T10:00', atendimento), null);
+  assert.equal(validarHorarioAtendimento('2026-12-01T07:00', atendimento), null);
+  assert.equal(validarHorarioAtendimento('2026-12-01T17:59', atendimento), null);
+  assert.match(validarHorarioAtendimento('2026-12-01T06:59', atendimento), /fora do atendimento/);
+  assert.match(validarHorarioAtendimento('2026-12-01T18:00', atendimento), /fora do atendimento/);
+  assert.match(validarHorarioAtendimento('2026-12-05T10:00', atendimento), /não atende neste dia/);
+  assert.match(validarHorarioAtendimento('2026-12-06T10:00', atendimento), /não atende neste dia/);
 });
