@@ -45,6 +45,17 @@ function hashSimples(texto) {
   return String(h >>> 0);
 }
 
+var codificadorPadrao = {
+  gerar: function (senha) { return hashSimples(senha); },
+  conferir: function (senha, guardado) { return hashSimples(senha) === guardado; }
+};
+
+var codificadorSenha = codificadorPadrao;
+
+function definirCodificadorDeSenha(codificador) {
+  codificadorSenha = codificador || codificadorPadrao;
+}
+
 function criarDoacaoLocal(id, doadorId, dia, status) {
   return {
     id: id,
@@ -63,7 +74,7 @@ function criarDoacoesDemo(primeiroId, doadorId, dias) {
 }
 
 function dadosIniciais() {
-  var senha = hashSimples('senha1234');
+  var senha = codificadorSenha.gerar('senha1234');
   var doacoes = [
     criarDoacaoLocal(3, 2, '2025-09-12', 'confirmada'),
     criarDoacaoLocal(4, 2, '2026-01-20', 'confirmada'),
@@ -184,7 +195,7 @@ function cadastrarLocal(dados, b) {
   }
 
   dados.ultimoId++;
-  dados.usuarios.push({ id: dados.ultimoId, nome: nome, email: email, senhaHash: hashSimples(senha), perfil: 'doador', hemocentroId: null });
+  dados.usuarios.push({ id: dados.ultimoId, nome: nome, email: email, senhaHash: codificadorSenha.gerar(senha), perfil: 'doador', hemocentroId: null });
   dados.doadores.push({ usuarioId: dados.ultimoId, sexo: b.sexo, tipoSanguineo: b.tipoSanguineo, dataNascimento: nascimento, cidade: cidade, participaRanking: false, apelido: null });
   salvarDados(dados);
   return { mensagem: 'Conta criada! Entre com o seu e-mail e a sua senha.' };
@@ -196,7 +207,7 @@ function entrarLocal(dados, b) {
 
   var usuario = null;
   dados.usuarios.forEach(function (u) {
-    if (u.email === email && u.senhaHash === hashSimples(senha)) {
+    if (u.email === email && codificadorSenha.conferir(senha, u.senhaHash)) {
       usuario = u;
     }
   });
@@ -608,5 +619,5 @@ async function chamarApiLocal(metodo, url, corpo, sessao) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { chamarApiLocal, apagarDadosLocais, definirModoTeste };
+  module.exports = { chamarApiLocal, apagarDadosLocais, definirModoTeste, definirCodificadorDeSenha, lerDados };
 }

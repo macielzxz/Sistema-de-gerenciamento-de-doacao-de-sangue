@@ -8,7 +8,7 @@ global.localStorage = {
   removeItem: (k) => { delete memoria[k]; }
 };
 
-const { chamarApiLocal, apagarDadosLocais, definirModoTeste } = require('../frontend/js/servidor-local.js');
+const { chamarApiLocal, apagarDadosLocais, definirModoTeste, definirCodificadorDeSenha } = require('../frontend/js/servidor-local.js');
 const { hojeEmCampinaGrande, somarDias } = require('../frontend/js/regras.js');
 
 const chamar = (metodo, url, corpo, sessao) => chamarApiLocal(metodo, url, corpo, sessao);
@@ -296,4 +296,17 @@ test('beneficios: vencido nao pode ser usado e o credito nao volta', async () =>
   assert.equal(r.beneficios[0].status, 'expirado');
   assert.equal(r.disponiveis, 1);
   await assert.rejects(chamar('POST', `/api/beneficios/${id}/usar`, null, ana), (e) => e.status === 409 && /expirou/.test(e.message));
+});
+
+test('o codificador de senha pode ser trocado (como faz o backend) e volta ao padrao', async () => {
+  definirCodificadorDeSenha({ gerar: (s) => 'x:' + s, conferir: (s, guardado) => guardado === 'x:' + s });
+  try {
+    apagarDadosLocais(); // os dados iniciais passam a ser criados com o novo codificador
+    assert.equal((await entrar('ana@exemplo.com', 'senha1234')).usuario.nome, 'Ana Souza');
+    await assert.rejects(entrar('ana@exemplo.com', 'outrasenha'), falhaCom(401));
+  } finally {
+    definirCodificadorDeSenha(null);
+    apagarDadosLocais();
+  }
+  assert.equal((await entrar('ana@exemplo.com', 'senha1234')).usuario.nome, 'Ana Souza');
 });

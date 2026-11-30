@@ -1,5 +1,9 @@
 var CHAVE_SESSAO = 'doacao_sessao';
 
+// Aberto com dois cliques (file://), as telas usam o servidor de teste do navegador.
+// Aberto pelo servidor Node (http://localhost:3000), usam a API de verdade.
+var MODO_API = window.location.protocol === 'file:' ? 'local' : 'servidor';
+
 var PASTA_USUARIO = '../usuario/';
 var PASTA_ATENDENTE = '../atendente/';
 
@@ -16,7 +20,16 @@ function salvarSessao(sessao) {
 }
 
 function sair() {
+  var sessao = lerSessao();
   localStorage.removeItem(CHAVE_SESSAO);
+
+  if (MODO_API === 'servidor' && sessao && sessao.token) {
+    fetch('/api/auth/logout', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + sessao.token },
+      keepalive: true
+    }).catch(function () {});
+  }
   window.location.href = PASTA_USUARIO + 'index.html';
 }
 
@@ -50,7 +63,10 @@ async function chamarApi(metodo, url, corpo) {
   var sessao = lerSessao();
 
   try {
-    return await chamarApiLocal(metodo, url, corpo, sessao);
+    if (MODO_API === 'local') {
+      return await chamarApiLocal(metodo, url, corpo, sessao);
+    }
+    return await chamarServidor(metodo, url, corpo, sessao);
   } catch (erro) {
     if (erro.status === 401 && sessao) {
       localStorage.removeItem(CHAVE_SESSAO);
@@ -58,6 +74,40 @@ async function chamarApi(metodo, url, corpo) {
     }
     throw erro;
   }
+}
+
+async function chamarServidor(metodo, url, corpo, sessao) {
+  var cabecalhos = { 'Content-Type': 'application/json' };
+  if (sessao && sessao.token) {
+    cabecalhos.Authorization = 'Bearer ' + sessao.token;
+  }
+
+  var resposta;
+  try {
+    resposta = await fetch(url, {
+      method: metodo,
+      headers: cabecalhos,
+      body: corpo ? JSON.stringify(corpo) : undefined
+    });
+  } catch (e) {
+    var semServidor = new Error('Não foi possível falar com o servidor. Ele está rodando? (npm start)');
+    semServidor.status = 0;
+    throw semServidor;
+  }
+
+  var dados = null;
+  try {
+    dados = await resposta.json();
+  } catch (e) {
+    dados = null;
+  }
+
+  if (!resposta.ok) {
+    var erro = new Error((dados && dados.erro) || 'Erro inesperado (código ' + resposta.status + ').');
+    erro.status = resposta.status;
+    throw erro;
+  }
+  return dados;
 }
 
 function limpar(texto) {
