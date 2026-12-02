@@ -50,7 +50,7 @@ test('contas de teste existem e senha errada falha', async () => {
 });
 
 test('cadastro valida os campos e cria a conta', async () => {
-  const cad = (extra) => chamar('POST', '/api/auth/cadastro', { ...novo, ...extra });
+  const cad = (extra) => chamar('POST', '/api/usuarios', { ...novo, ...extra });
 
   await assert.rejects(cad({ senha: '123' }), falhaCom(400));
   await assert.rejects(cad({ consentimento: false }), falhaCom(400));
@@ -64,16 +64,16 @@ test('cadastro valida os campos e cria a conta', async () => {
 });
 
 test('rotas protegidas', async () => {
-  await assert.rejects(chamar('GET', '/api/doador/resumo'), falhaCom(401));
+  await assert.rejects(chamar('GET', '/api/doadores/me/resumo'), falhaCom(401));
   const ana = await entrar('ana@exemplo.com', 'senha1234');
-  await assert.rejects(chamar('GET', '/api/atendente/agendamentos', null, ana), falhaCom(403));
+  await assert.rejects(chamar('GET', '/api/doacoes', null, ana), falhaCom(403));
   await assert.rejects(chamar('GET', '/api/rota/que/nao/existe', null, ana), falhaCom(404));
 });
 
 test('resumo de quem nunca doou', async () => {
-  await chamar('POST', '/api/auth/cadastro', novo);
+  await chamar('POST', '/api/usuarios', novo);
   const sessao = await entrar(novo.email, novo.senha);
-  const r = await chamar('GET', '/api/doador/resumo', null, sessao);
+  const r = await chamar('GET', '/api/doadores/me/resumo', null, sessao);
 
   assert.equal(r.aptidao.apto, true);
   assert.equal(r.nivel.atual, null);
@@ -86,7 +86,7 @@ test('resumo de quem nunca doou', async () => {
 
 test('resumo da conta de teste Ana', async () => {
   const sessao = await entrar('ana@exemplo.com', 'senha1234');
-  const r = await chamar('GET', '/api/doador/resumo', null, sessao);
+  const r = await chamar('GET', '/api/doadores/me/resumo', null, sessao);
 
   assert.equal(r.doador.nome, 'Ana Souza');
   assert.equal(r.impacto.doacoes, 3);
@@ -99,10 +99,10 @@ test('resumo da conta de teste Ana', async () => {
 });
 
 test('agendar, nao deixar dois e cancelar', async () => {
-  await chamar('POST', '/api/auth/cadastro', novo);
+  await chamar('POST', '/api/usuarios', novo);
   const sessao = await entrar(novo.email, novo.senha);
   const amanha = diaUtil(1) + 'T10:00';
-  const agendar = (corpo) => chamar('POST', '/api/doacoes/agendar', corpo, sessao);
+  const agendar = (corpo) => chamar('POST', '/api/doacoes', corpo, sessao);
 
   await assert.rejects(agendar({ hemocentroId: 1, dataHora: '2020-01-01T10:00' }), falhaCom(400));
   await assert.rejects(agendar({ hemocentroId: 99, dataHora: amanha }), falhaCom(404));
@@ -110,29 +110,29 @@ test('agendar, nao deixar dois e cancelar', async () => {
   const { id } = await agendar({ hemocentroId: 1, dataHora: amanha });
   await assert.rejects(agendar({ hemocentroId: 1, dataHora: amanha }), falhaCom(409));
 
-  const resumo = await chamar('GET', '/api/doador/resumo', null, sessao);
+  const resumo = await chamar('GET', '/api/doadores/me/resumo', null, sessao);
   assert.equal(resumo.agendamento.id, id);
 
-  await chamar('POST', `/api/doacoes/${id}/cancelar`, null, sessao);
-  await assert.rejects(chamar('POST', `/api/doacoes/${id}/cancelar`, null, sessao), falhaCom(404));
+  await chamar('PATCH', `/api/doacoes/${id}/cancelar`, null, sessao);
+  await assert.rejects(chamar('PATCH', `/api/doacoes/${id}/cancelar`, null, sessao), falhaCom(404));
 });
 
 test('atendente confirma a doacao e o doador ganha recompensas', async () => {
-  await chamar('POST', '/api/auth/cadastro', novo);
+  await chamar('POST', '/api/usuarios', novo);
   const doador = await entrar(novo.email, novo.senha);
   const atendente = await entrar('atendente@exemplo.com', 'senha1234');
   const amanha = diaUtil(1) + 'T10:00';
 
-  const { id } = await chamar('POST', '/api/doacoes/agendar', { hemocentroId: 1, dataHora: amanha }, doador);
+  const { id } = await chamar('POST', '/api/doacoes', { hemocentroId: 1, dataHora: amanha }, doador);
 
-  const lista = await chamar('GET', '/api/atendente/agendamentos', null, atendente);
+  const lista = await chamar('GET', '/api/doacoes', null, atendente);
   assert.ok(lista.some((a) => a.id === id && a.nome === 'Maria da Silva' && a.tipoSanguineo === 'A+'));
-  await assert.rejects(chamar('POST', `/api/atendente/doacoes/${id}/confirmar`, null, doador), falhaCom(403));
+  await assert.rejects(chamar('PATCH', `/api/doacoes/${id}/confirmar`, null, doador), falhaCom(403));
 
-  await chamar('POST', `/api/atendente/doacoes/${id}/confirmar`, null, atendente); // modo teste: aceita data futura
-  await assert.rejects(chamar('POST', `/api/atendente/doacoes/${id}/confirmar`, null, atendente), falhaCom(409));
+  await chamar('PATCH', `/api/doacoes/${id}/confirmar`, null, atendente); // modo teste: aceita data futura
+  await assert.rejects(chamar('PATCH', `/api/doacoes/${id}/confirmar`, null, atendente), falhaCom(409));
 
-  const r = await chamar('GET', '/api/doador/resumo', null, doador);
+  const r = await chamar('GET', '/api/doadores/me/resumo', null, doador);
   assert.equal(r.impacto.doacoes, 1);
   assert.equal(r.nivel.atual.nome, 'Iniciante');
   assert.equal(r.aptidao.apto, false); 
@@ -140,24 +140,24 @@ test('atendente confirma a doacao e o doador ganha recompensas', async () => {
   assert.deepEqual(r.conquistas.filter((c) => c.ganha).map((c) => c.codigo), ['primeira_doacao']);
 
   const logo = diaUtil(10) + 'T10:00';
-  await assert.rejects(chamar('POST', '/api/doacoes/agendar', { hemocentroId: 1, dataHora: logo }, doador),
+  await assert.rejects(chamar('POST', '/api/doacoes', { hemocentroId: 1, dataHora: logo }, doador),
     (e) => e.status === 409 && /a partir de/.test(e.message));
   const depois = diaUtil(100) + 'T10:00';
-  await chamar('POST', '/api/doacoes/agendar', { hemocentroId: 1, dataHora: depois }, doador);
+  await chamar('POST', '/api/doacoes', { hemocentroId: 1, dataHora: depois }, doador);
 });
 
 test('com o modo teste desligado, so confirma a partir do dia agendado', async () => {
   definirModoTeste(false);
   try {
-    await chamar('POST', '/api/auth/cadastro', novo);
+    await chamar('POST', '/api/usuarios', novo);
     const doador = await entrar(novo.email, novo.senha);
     const atendente = await entrar('atendente@exemplo.com', 'senha1234');
-    const { id } = await chamar('POST', '/api/doacoes/agendar',
+    const { id } = await chamar('POST', '/api/doacoes',
       { hemocentroId: 1, dataHora: diaUtil(3) + 'T10:00' }, doador);
 
-    await assert.rejects(chamar('POST', `/api/atendente/doacoes/${id}/confirmar`, null, atendente),
+    await assert.rejects(chamar('PATCH', `/api/doacoes/${id}/confirmar`, null, atendente),
       (e) => e.status === 409 && /a partir do dia/.test(e.message));
-    const r = await chamar('POST', `/api/atendente/doacoes/${id}/faltou`, null, atendente);
+    const r = await chamar('PATCH', `/api/doacoes/${id}/faltou`, null, atendente);
     assert.equal(r.mensagem, 'Falta registrada.');
   } finally {
     definirModoTeste(true);
@@ -168,15 +168,15 @@ test('estatisticas gerais contam so doacoes confirmadas e nao exigem login', asy
   const antes = await chamar('GET', '/api/estatisticas');
   assert.deepEqual(antes, { doacoes: 20, pessoasAjudadas: 80, mlDoados: 9000 });
 
-  await chamar('POST', '/api/auth/cadastro', novo);
+  await chamar('POST', '/api/usuarios', novo);
   const doador = await entrar(novo.email, novo.senha);
   const atendente = await entrar('atendente@exemplo.com', 'senha1234');
   const amanha = diaUtil(1) + 'T10:00';
-  const { id } = await chamar('POST', '/api/doacoes/agendar', { hemocentroId: 1, dataHora: amanha }, doador);
+  const { id } = await chamar('POST', '/api/doacoes', { hemocentroId: 1, dataHora: amanha }, doador);
 
   assert.equal((await chamar('GET', '/api/estatisticas')).doacoes, 20); // agendada ainda nao conta
 
-  await chamar('POST', `/api/atendente/doacoes/${id}/confirmar`, null, atendente);
+  await chamar('PATCH', `/api/doacoes/${id}/confirmar`, null, atendente);
   assert.deepEqual(await chamar('GET', '/api/estatisticas'), { doacoes: 21, pessoasAjudadas: 84, mlDoados: 9450 });
 });
 
@@ -194,7 +194,7 @@ test('ranking: so aparece quem participa, com apelido, e a area e protegida', as
   assert.equal(antes.participantes[0].nivel, 'Prata');
   assert.deepEqual(antes.eu, { participa: false, apelido: '', posicao: null, doacoes: 3 });
 
-  const definir = (corpo) => chamar('POST', '/api/doador/ranking', corpo, ana);
+  const definir = (corpo) => chamar('PUT', '/api/doadores/me/ranking', corpo, ana);
   await assert.rejects(definir({ participa: true, apelido: 'ab' }), falhaCom(400));
   await assert.rejects(definir({ participa: true, apelido: 'Ana <script>' }), falhaCom(400));
   await assert.rejects(definir({ participa: true, apelido: 'pedros' }), falhaCom(409)); // em uso, sem diferenciar maiusculas
@@ -211,9 +211,9 @@ test('ranking: so aparece quem participa, com apelido, e a area e protegida', as
 });
 
 test('ranking: quem ainda nao doou participa mas nao aparece na lista', async () => {
-  await chamar('POST', '/api/auth/cadastro', novo);
+  await chamar('POST', '/api/usuarios', novo);
   const maria = await entrar(novo.email, novo.senha);
-  await chamar('POST', '/api/doador/ranking', { participa: true, apelido: 'Maria Nova' }, maria);
+  await chamar('PUT', '/api/doadores/me/ranking', { participa: true, apelido: 'Maria Nova' }, maria);
 
   const r = await chamar('GET', '/api/ranking', null, maria);
   assert.equal(r.total, 3);
@@ -236,7 +236,7 @@ test('depoimentos: qualquer pessoa le, so atendente publica e remove, e exige au
 
   const ana = await entrar('ana@exemplo.com', 'senha1234');
   const atendente = await entrar('atendente@exemplo.com', 'senha1234');
-  const publicar = (corpo, sessao) => chamar('POST', '/api/atendente/depoimentos', corpo, sessao);
+  const publicar = (corpo, sessao) => chamar('POST', '/api/depoimentos', corpo, sessao);
   const texto = 'Obrigado a todos que doam. Foi gracas a voces que voltei para casa.';
 
   await assert.rejects(publicar({ texto, autorizado: true }, null), falhaCom(401));
@@ -255,9 +255,9 @@ test('depoimentos: qualquer pessoa le, so atendente publica e remove, e exige au
   assert.equal(depois[1].origem, 'Paciente atendida');
   assert.equal(depois[1].exemplo, false);
 
-  await assert.rejects(chamar('POST', `/api/atendente/depoimentos/${id}/remover`, null, ana), falhaCom(403));
-  await chamar('POST', `/api/atendente/depoimentos/${id}/remover`, null, atendente);
-  await assert.rejects(chamar('POST', `/api/atendente/depoimentos/${id}/remover`, null, atendente), falhaCom(404));
+  await assert.rejects(chamar('DELETE', `/api/depoimentos/${id}`, null, ana), falhaCom(403));
+  await chamar('DELETE', `/api/depoimentos/${id}`, null, atendente);
+  await assert.rejects(chamar('DELETE', `/api/depoimentos/${id}`, null, atendente), falhaCom(404));
   assert.equal((await chamar('GET', '/api/depoimentos')).length, 4);
 });
 
@@ -271,7 +271,7 @@ test('beneficios: liberados so a partir da 2a doacao, o doador escolhe o tipo e 
   assert.deepEqual([inicio.doacoes, inicio.ganhos, inicio.disponiveis], [3, 2, 2]);
   assert.deepEqual(inicio.tipos.map((t) => t.tipo), ['app', 'onibus']);
 
-  const resgatar = (corpo) => chamar('POST', '/api/beneficios/resgatar', corpo, ana);
+  const resgatar = (corpo) => chamar('POST', '/api/beneficios', corpo, ana);
   await assert.rejects(resgatar({ tipo: 'foguete' }), falhaCom(400));
   await assert.rejects(resgatar({ tipo: 'constructor' }), falhaCom(400));
 
@@ -285,7 +285,7 @@ test('beneficios: liberados so a partir da 2a doacao, o doador escolhe o tipo e 
   assert.equal(depois.disponiveis, 0);
   assert.deepEqual(depois.beneficios.map((b) => [b.tipo, b.status]), [['onibus', 'ativo'], ['app', 'ativo']]);
 
-  const usar = (id, sessao) => chamar('POST', `/api/beneficios/${id}/usar`, null, sessao);
+  const usar = (id, sessao) => chamar('PATCH', `/api/beneficios/${id}/usar`, null, sessao);
   await usar(app.id, ana);
   await assert.rejects(usar(app.id, ana), falhaCom(409));
   await assert.rejects(usar(99999, ana), falhaCom(404));
@@ -294,20 +294,20 @@ test('beneficios: liberados so a partir da 2a doacao, o doador escolhe o tipo e 
 });
 
 test('beneficios: quem nao doou 2 vezes nao resgata e ninguem usa o beneficio de outra pessoa', async () => {
-  await chamar('POST', '/api/auth/cadastro', novo);
+  await chamar('POST', '/api/usuarios', novo);
   const maria = await entrar(novo.email, novo.senha);
   const inicio = await chamar('GET', '/api/beneficios', null, maria);
   assert.deepEqual([inicio.doacoes, inicio.disponiveis], [0, 0]);
-  await assert.rejects(chamar('POST', '/api/beneficios/resgatar', { tipo: 'app' }, maria), falhaCom(409));
+  await assert.rejects(chamar('POST', '/api/beneficios', { tipo: 'app' }, maria), falhaCom(409));
 
   const ana = await entrar('ana@exemplo.com', 'senha1234');
-  const { id } = await chamar('POST', '/api/beneficios/resgatar', { tipo: 'onibus' }, ana);
-  await assert.rejects(chamar('POST', `/api/beneficios/${id}/usar`, null, maria), falhaCom(404));
+  const { id } = await chamar('POST', '/api/beneficios', { tipo: 'onibus' }, ana);
+  await assert.rejects(chamar('PATCH', `/api/beneficios/${id}/usar`, null, maria), falhaCom(404));
 });
 
 test('beneficios: vencido nao pode ser usado e o credito nao volta', async () => {
   const ana = await entrar('ana@exemplo.com', 'senha1234');
-  const { id } = await chamar('POST', '/api/beneficios/resgatar', { tipo: 'app' }, ana);
+  const { id } = await chamar('POST', '/api/beneficios', { tipo: 'app' }, ana);
 
   const chave = 'doacao_dados_locais';
   const dados = JSON.parse(memoria[chave]);
@@ -317,7 +317,7 @@ test('beneficios: vencido nao pode ser usado e o credito nao volta', async () =>
   const r = await chamar('GET', '/api/beneficios', null, ana);
   assert.equal(r.beneficios[0].status, 'expirado');
   assert.equal(r.disponiveis, 1);
-  await assert.rejects(chamar('POST', `/api/beneficios/${id}/usar`, null, ana), (e) => e.status === 409 && /expirou/.test(e.message));
+  await assert.rejects(chamar('PATCH', `/api/beneficios/${id}/usar`, null, ana), (e) => e.status === 409 && /expirou/.test(e.message));
 });
 
 test('o codificador de senha pode ser trocado (como faz o backend) e volta ao padrao', async () => {
@@ -334,9 +334,9 @@ test('o codificador de senha pode ser trocado (como faz o backend) e volta ao pa
 });
 
 test('agendamento so em dia e horario de atendimento do hemocentro', async () => {
-  await chamar('POST', '/api/auth/cadastro', novo);
+  await chamar('POST', '/api/usuarios', novo);
   const sessao = await entrar(novo.email, novo.senha);
-  const agendar = (dataHora) => chamar('POST', '/api/doacoes/agendar', { hemocentroId: 1, dataHora }, sessao);
+  const agendar = (dataHora) => chamar('POST', '/api/doacoes', { hemocentroId: 1, dataHora }, sessao);
   const foraDoDia = (e) => e.status === 400 && /não atende neste dia/.test(e.message) && /Segunda a sexta, das 7h às 18h/.test(e.message);
   const foraDaHora = (e) => e.status === 400 && /fora do atendimento/.test(e.message);
 
@@ -349,7 +349,7 @@ test('agendamento so em dia e horario de atendimento do hemocentro', async () =>
   await assert.rejects(agendar(dia + 'T23:30'), foraDaHora);
 
   const ultimo = await agendar(dia + 'T17:59');
-  await chamar('POST', `/api/doacoes/${ultimo.id}/cancelar`, null, sessao);
+  await chamar('PATCH', `/api/doacoes/${ultimo.id}/cancelar`, null, sessao);
   const primeiro = await agendar(dia + 'T07:00');
   assert.ok(primeiro.id);
 });

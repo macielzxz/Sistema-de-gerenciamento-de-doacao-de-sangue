@@ -1,14 +1,18 @@
+// Senhas guardadas com bcrypt (bcryptjs, sem compilacao nativa).
+// Contas criadas antes desta versao usavam scrypt: continuam entrando, e as novas ja nascem com bcrypt.
+
 const crypto = require('node:crypto');
+const bcrypt = require('bcryptjs');
+
+const CUSTO = 10;
 
 function gerar(senha) {
-  const sal = crypto.randomBytes(16);
-  const hash = crypto.scryptSync(String(senha), sal, 64);
-  return 'scrypt$' + sal.toString('hex') + '$' + hash.toString('hex');
+  return bcrypt.hashSync(String(senha), CUSTO);
 }
 
-function conferir(senha, guardado) {
-  const partes = String(guardado).split('$');
-  if (partes.length !== 3 || partes[0] !== 'scrypt') {
+function conferirScrypt(senha, guardado) {
+  const partes = guardado.split('$');
+  if (partes.length !== 3) {
     return false;
   }
 
@@ -18,6 +22,19 @@ function conferir(senha, guardado) {
   }
   const hash = crypto.scryptSync(String(senha), Buffer.from(partes[1], 'hex'), esperado.length);
   return crypto.timingSafeEqual(hash, esperado);
+}
+
+function conferir(senha, guardado) {
+  const texto = String(guardado);
+
+  if (texto.indexOf('scrypt$') === 0) {
+    return conferirScrypt(senha, texto);
+  }
+  try {
+    return bcrypt.compareSync(String(senha), texto);
+  } catch (erro) {
+    return false;
+  }
 }
 
 module.exports = { gerar, conferir };

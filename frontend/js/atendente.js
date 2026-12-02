@@ -8,7 +8,7 @@ if (sessao) {
 
 async function carregar() {
   try {
-    var lista = await chamarApi('GET', '/api/atendente/agendamentos');
+    var lista = await chamarApi('GET', '/api/doacoes');
     desenharLinhas(lista);
   } catch (erro) {
     mostrarMensagem(erro.message, 'erro');
@@ -48,7 +48,7 @@ document.getElementById('linhas').addEventListener('click', async function (even
   var acao = botao.getAttribute('data-acao');
 
   try {
-    var resposta = await chamarApi('POST', '/api/atendente/doacoes/' + id + '/' + acao);
+    var resposta = await chamarApi('PATCH', '/api/doacoes/' + id + '/' + acao);
     await carregar();
     mostrarMensagem(resposta.mensagem, 'sucesso');
   } catch (erro) {
@@ -90,7 +90,7 @@ document.getElementById('listaDepoimentos').addEventListener('click', async func
   }
 
   try {
-    var resposta = await chamarApi('POST', '/api/atendente/depoimentos/' + botao.getAttribute('data-remover') + '/remover');
+    var resposta = await chamarApi('DELETE', '/api/depoimentos/' + botao.getAttribute('data-remover'));
     await carregarDepoimentos();
     mostrarMensagem(resposta.mensagem, 'sucesso');
   } catch (erro) {
@@ -102,7 +102,7 @@ document.getElementById('formDepoimento').addEventListener('submit', async funct
   evento.preventDefault();
 
   try {
-    var resposta = await chamarApi('POST', '/api/atendente/depoimentos', {
+    var resposta = await chamarApi('POST', '/api/depoimentos', {
       texto: document.getElementById('depTexto').value,
       origem: document.getElementById('depOrigem').value,
       autorizado: document.getElementById('depAutorizado').checked

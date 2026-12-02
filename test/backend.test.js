@@ -7,7 +7,10 @@ const http = require('node:http');
 
 const { criarServidor } = require('../backend/servidor.js');
 const senhas = require('../backend/senhas.js');
-const { criarSessoes, VALIDADE_MS } = require('../backend/sessoes.js');
+const jwt = require('jsonwebtoken');
+const crypto = require('node:crypto');
+const { criarSessoes, VALIDADE_SEGUNDOS } = require('../backend/sessoes.js');
+const { criarAutorizacao } = require('../backend/autorizacao.js');
 const { criarLimitador } = require('../backend/limitador.js');
 const { criarArmazenamento } = require('../backend/armazenamento.js');
 
@@ -56,32 +59,77 @@ const novoDoador = {
   dataNascimento: '1999-04-10', cidade: 'Campina Grande', consentimento: true
 };
 
-test('senhas: o hash muda a cada vez e so confere a senha certa', () => {
+test('senhas: bcrypt, hash diferente a cada vez e so confere a senha certa', () => {
   const a = senhas.gerar('senha1234');
   const b = senhas.gerar('senha1234');
   assert.notEqual(a, b);
-  assert.match(a, /^scrypt\$/);
+  assert.match(a, /^\$2[aby]\$10\$/);
   assert.ok(senhas.conferir('senha1234', a));
   assert.equal(senhas.conferir('outrasenha', a), false);
   assert.equal(senhas.conferir('senha1234', 'lixo'), false);
+  assert.equal(senhas.conferir('senha1234', ''), false);
+});
+
+test('senhas: contas antigas (scrypt) continuam entrando', () => {
+  const sal = crypto.randomBytes(16);
+  const antigo = 'scrypt$' + sal.toString('hex') + '$' + crypto.scryptSync('senha1234', sal, 64).toString('hex');
+  assert.ok(senhas.conferir('senha1234', antigo));
+  assert.equal(senhas.conferir('outrasenha', antigo), false);
   assert.equal(senhas.conferir('senha1234', 'scrypt$00$'), false);
 });
 
-test('sessoes: o token vence depois de 7 dias e pode ser encerrado', () => {
-  let agora = 1000;
-  const sessoes = criarSessoes(() => agora);
+test('sessoes: JWT assinado, vence em 7 dias, e o logout revoga o token', () => {
+  let agora = 1000000;
+  const sessoes = criarSessoes({ segredo: 'segredo-de-teste', relogio: () => agora });
   const token = sessoes.criar(7);
-  assert.match(token, /^[0-9a-f]{64}$/);
+
+  const [cabecalho, corpo] = token.split('.').slice(0, 2).map((parte) => JSON.parse(Buffer.from(parte, 'base64url').toString()));
+  assert.equal(cabecalho.alg, 'HS256');
+  assert.equal(corpo.sub, '7');
+  assert.equal(corpo.exp - corpo.iat, VALIDADE_SEGUNDOS);
+
   assert.equal(sessoes.usuarioDe(token), 7);
   assert.equal(sessoes.usuarioDe('token-local-7'), null);
   assert.equal(sessoes.usuarioDe(undefined), null);
+  assert.equal(sessoes.usuarioDe(''), null);
 
-  agora += VALIDADE_MS + 1;
-  assert.equal(sessoes.usuarioDe(token), null);
+  const adulterado = token.slice(0, -2) + (token.endsWith('aa') ? 'bb' : 'aa');
+  assert.equal(sessoes.usuarioDe(adulterado), null);
+
+  const deOutroSegredo = criarSessoes({ segredo: 'outro-segredo', relogio: () => agora }).criar(7);
+  assert.equal(sessoes.usuarioDe(deOutroSegredo), null);
+
+  const semAssinatura = jwt.sign({ sub: '7' }, '', { algorithm: 'none' });
+  assert.equal(sessoes.usuarioDe(semAssinatura), null);
 
   const outro = sessoes.criar(8);
   sessoes.encerrar(outro);
   assert.equal(sessoes.usuarioDe(outro), null);
+  assert.equal(sessoes.usuarioDe(token), 7); // revogar um token nao derruba os outros
+
+  agora += VALIDADE_SEGUNDOS * 1000 + 1000;
+  assert.equal(sessoes.usuarioDe(token), null);
+});
+
+test('middleware de autorizacao: 401 sem login, 403 com perfil errado, rota publica passa', () => {
+  const sessoes = criarSessoes({ segredo: 'segredo-de-teste' });
+  const usuarios = { 1: { id: 1, nome: 'Atendente', perfil: 'atendente', hemocentroId: 1 }, 2: { id: 2, nome: 'Ana', perfil: 'doador', hemocentroId: null } };
+  const { autenticar, autorizar } = criarAutorizacao(sessoes, (id) => usuarios[id]);
+
+  const tokenAna = sessoes.criar(2);
+  const tokenFantasma = sessoes.criar(99); // token valido de alguem que nao existe mais
+
+  assert.equal(autenticar(undefined), null);
+  assert.equal(autenticar(tokenFantasma), null);
+  const sessaoAna = autenticar(tokenAna);
+  assert.deepEqual(sessaoAna, { usuario: usuarios[2] });
+
+  const publica = { perfis: null };
+  const soAtendente = { perfis: ['atendente', 'admin'] };
+  assert.doesNotThrow(() => autorizar(publica, null));
+  assert.throws(() => autorizar(soAtendente, null), (e) => e.status === 401);
+  assert.throws(() => autorizar(soAtendente, sessaoAna), (e) => e.status === 403);
+  assert.doesNotThrow(() => autorizar({ perfis: ['doador'] }, sessaoAna));
 });
 
 test('limitador: bloqueia depois de 5 falhas e libera quando a janela passa', () => {
@@ -132,44 +180,52 @@ test('arquivos das telas: sao servidos e o que esta fora da pasta frontend e bar
   assert.equal(await pedirBruto('/%00'), 400);
 });
 
-test('cadastro e login: senha guardada com hash e token sorteado pelo servidor', async () => {
-  const cadastro = await pedir('POST', '/api/auth/cadastro', novoDoador);
-  assert.equal(cadastro.status, 200);
-  assert.equal((await pedir('POST', '/api/auth/cadastro', novoDoador)).status, 409);
+test('cadastro e login: 201 ao criar, senha com bcrypt e token JWT emitido pelo servidor', async () => {
+  const cadastro = await pedir('POST', '/api/usuarios', novoDoador);
+  assert.equal(cadastro.status, 201);
+  assert.equal((await pedir('POST', '/api/usuarios', novoDoador)).status, 409);
+  assert.equal((await pedir('POST', '/api/usuarios', { ...novoDoador, email: 'x@teste.com', senha: '123' })).status, 400);
 
   const banco = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
   const usuarios = banco.doacao_dados_locais.usuarios;
   const rita = usuarios.find((u) => u.email === 'rita@teste.com');
-  assert.match(rita.senhaHash, /^scrypt\$/);
+  assert.match(rita.senhaHash, /^\$2[aby]\$10\$/);
+  assert.ok(usuarios.every((u) => /^\$2[aby]\$10\$/.test(u.senhaHash)));
   assert.ok(!JSON.stringify(banco).includes('senha1234'));
 
   assert.equal((await pedir('POST', '/api/auth/login', { email: 'rita@teste.com', senha: 'errada123' })).status, 401);
-  const sessao = await entrar('rita@teste.com', 'senha1234');
-  assert.match(sessao.token, /^[0-9a-f]{64}$/);
+  const login = await pedir('POST', '/api/auth/login', { email: 'rita@teste.com', senha: 'senha1234' });
+  assert.equal(login.status, 200);
+  const sessao = login.json;
+  assert.equal(sessao.token.split('.').length, 3);
+  assert.equal(jwt.decode(sessao.token).sub, String(sessao.usuario.id));
   assert.equal(sessao.usuario.nome, 'Rita de Souza');
   assert.equal(sessao.usuario.senhaHash, undefined);
 
-  assert.equal((await pedir('GET', '/api/doador/resumo', undefined, sessao.token)).status, 200);
+  assert.equal((await pedir('GET', '/api/doadores/me/resumo', undefined, sessao.token)).status, 200);
 });
 
 test('sessao: sem token, com token falso ou depois do logout nao entra', async () => {
   const sessao = await entrar('ana@exemplo.com', 'senha1234');
 
-  assert.equal((await pedir('GET', '/api/doador/resumo')).status, 401);
-  assert.equal((await pedir('GET', '/api/doador/resumo', undefined, 'token-local-2')).status, 401);
-  assert.equal((await pedir('GET', '/api/doador/resumo', undefined, sessao.token)).status, 200);
+  assert.equal((await pedir('GET', '/api/doadores/me/resumo')).status, 401);
+  assert.equal((await pedir('GET', '/api/doadores/me/resumo', undefined, 'token-local-2')).status, 401);
+  assert.equal((await pedir('GET', '/api/doadores/me/resumo', undefined, sessao.token)).status, 200);
 
-  await pedir('POST', '/api/auth/logout', undefined, sessao.token);
-  assert.equal((await pedir('GET', '/api/doador/resumo', undefined, sessao.token)).status, 401);
+  const adulterado = sessao.token.slice(0, -2) + (sessao.token.endsWith('aa') ? 'bb' : 'aa');
+  assert.equal((await pedir('GET', '/api/doadores/me/resumo', undefined, adulterado)).status, 401);
+
+  assert.equal((await pedir('POST', '/api/auth/logout', undefined, sessao.token)).status, 200);
+  assert.equal((await pedir('GET', '/api/doadores/me/resumo', undefined, sessao.token)).status, 401);
 });
 
 test('perfis: o servidor decide quem e atendente e quem e doador', async () => {
   const ana = await entrar('ana@exemplo.com', 'senha1234');
   const atendente = await entrar('atendente@exemplo.com', 'senha1234');
 
-  assert.equal((await pedir('GET', '/api/atendente/agendamentos', undefined, ana.token)).status, 403);
-  assert.equal((await pedir('GET', '/api/atendente/agendamentos', undefined, atendente.token)).status, 200);
-  assert.equal((await pedir('GET', '/api/doador/resumo', undefined, atendente.token)).status, 403);
+  assert.equal((await pedir('GET', '/api/doacoes', undefined, ana.token)).status, 403);
+  assert.equal((await pedir('GET', '/api/doacoes', undefined, atendente.token)).status, 200);
+  assert.equal((await pedir('GET', '/api/doadores/me/resumo', undefined, atendente.token)).status, 403);
   assert.equal((await pedir('GET', '/api/rota/que/nao/existe', undefined, ana.token)).status, 404);
 });
 
@@ -179,21 +235,26 @@ test('as telas funcionam pela rede: publico, ranking, beneficios e depoimentos',
   assert.equal((await pedir('GET', '/api/depoimentos')).json.length, 3);
 
   const ana = await entrar('ana@exemplo.com', 'senha1234');
-  const resumo = (await pedir('GET', '/api/doador/resumo', undefined, ana.token)).json;
+  const resumo = (await pedir('GET', '/api/doadores/me/resumo', undefined, ana.token)).json;
   assert.equal(resumo.impacto.doacoes, 3);
 
   const ranking = (await pedir('GET', '/api/ranking', undefined, ana.token)).json;
   assert.equal(ranking.total, 3);
 
-  const resgate = await pedir('POST', '/api/beneficios/resgatar', { tipo: 'onibus' }, ana.token);
-  assert.equal(resgate.status, 200);
+  const resgate = await pedir('POST', '/api/beneficios', { tipo: 'onibus' }, ana.token);
+  assert.equal(resgate.status, 201);
   assert.match(resgate.json.codigo, /^DOE-BUS-\d{6}$/);
 
   const atendente = await entrar('atendente@exemplo.com', 'senha1234');
-  const publicado = await pedir('POST', '/api/atendente/depoimentos',
+  const publicado = await pedir('POST', '/api/depoimentos',
     { texto: 'Gracas a voces, minha mae voltou para casa e esta bem.', origem: 'Filho de paciente', autorizado: true }, atendente.token);
-  assert.equal(publicado.status, 200);
+  assert.equal(publicado.status, 201);
   assert.equal((await pedir('GET', '/api/depoimentos')).json.length, 4);
+
+  const apagado = await pedir('DELETE', '/api/depoimentos/' + publicado.json.id, undefined, atendente.token);
+  assert.equal(apagado.status, 200);
+  assert.equal((await pedir('DELETE', '/api/depoimentos/' + publicado.json.id, undefined, atendente.token)).status, 404);
+  assert.equal((await pedir('GET', '/api/depoimentos')).json.length, 3);
 });
 
 test('dados enviados: JSON quebrado da 400 e corpo grande demais da 413', async () => {
@@ -203,16 +264,42 @@ test('dados enviados: JSON quebrado da 400 e corpo grande demais da 413', async 
   const grande = await pedir('POST', '/api/auth/login', { email: 'a@b.com', senha: 'x'.repeat(150000) });
   assert.equal(grande.status, 413);
 
-  const metodo = await fetch(base + '/api/doador/resumo', { method: 'DELETE' });
+  const metodo = await fetch(base + '/api/hemocentros', { method: 'DELETE' });
   assert.equal(metodo.status, 405);
+  const inexistente = await fetch(base + '/api/hemocentros/1', { method: 'GET' });
+  assert.equal(inexistente.status, 404);
+  const outroVerbo = await fetch(base + '/api/hemocentros', { method: 'OPTIONS' });
+  assert.equal(outroVerbo.status, 405);
 });
 
 test('login: depois de 5 senhas erradas o servidor bloqueia, mesmo com a senha certa', async () => {
-  await pedir('POST', '/api/auth/cadastro', { ...novoDoador, nome: 'Bruno Alves', email: 'bruno@teste.com' });
+  await pedir('POST', '/api/usuarios', { ...novoDoador, nome: 'Bruno Alves', email: 'bruno@teste.com' });
 
   for (let i = 0; i < 5; i++) {
     assert.equal((await pedir('POST', '/api/auth/login', { email: 'bruno@teste.com', senha: 'errada' + i })).status, 401);
   }
   assert.equal((await pedir('POST', '/api/auth/login', { email: 'bruno@teste.com', senha: 'senha1234' })).status, 429);
   assert.equal((await pedir('POST', '/api/auth/login', { email: 'ana@exemplo.com', senha: 'senha1234' })).status, 200);
+});
+
+test('REST: criar responde 201, mudar estado usa PATCH e PUT, e verbo errado responde 405', async () => {
+  const doador = await pedir('POST', '/api/usuarios', { ...novoDoador, nome: 'Paula Dias', email: 'paula@teste.com' });
+  assert.equal(doador.status, 201);
+  const sessao = (await pedir('POST', '/api/auth/login', { email: 'paula@teste.com', senha: 'senha1234' })).json;
+  const atendente = (await pedir('POST', '/api/auth/login', { email: 'atendente@exemplo.com', senha: 'senha1234' })).json;
+
+  let dia = new Date(Date.now() + 8 * 86400000);
+  while (dia.getUTCDay() === 0 || dia.getUTCDay() === 6) dia = new Date(dia.getTime() + 86400000);
+  const dataHora = dia.toISOString().slice(0, 10) + 'T10:00';
+
+  const agendamento = await pedir('POST', '/api/doacoes', { hemocentroId: 1, dataHora }, sessao.token);
+  assert.equal(agendamento.status, 201);
+
+  assert.equal((await pedir('POST', '/api/doacoes/' + agendamento.json.id + '/confirmar', undefined, atendente.token)).status, 405);
+  assert.equal((await pedir('GET', '/api/doacoes/' + agendamento.json.id + '/cancelar', undefined, sessao.token)).status, 405);
+  assert.equal((await pedir('PATCH', '/api/doacoes/' + agendamento.json.id + '/confirmar', undefined, sessao.token)).status, 403);
+  assert.equal((await pedir('PATCH', '/api/doacoes/' + agendamento.json.id + '/confirmar', undefined, atendente.token)).status, 200);
+  assert.equal((await pedir('PATCH', '/api/doacoes/' + agendamento.json.id + '/confirmar', undefined, atendente.token)).status, 409);
+
+  assert.equal((await pedir('PUT', '/api/doadores/me/ranking', { participa: true, apelido: 'Paula D' }, sessao.token)).status, 200);
 });

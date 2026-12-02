@@ -3,7 +3,7 @@ var formCadastro = document.getElementById('formCadastro');
 formCadastro.addEventListener('submit', async function (evento) {
   evento.preventDefault();
   try {
-    await chamarApi('POST', '/api/auth/cadastro', {
+    await chamarApi('POST', '/api/usuarios', {
       nome: document.getElementById('nome').value,
       email: document.getElementById('email').value,
       sexo: document.getElementById('sexo').value,

@@ -22,7 +22,7 @@ async function iniciar() {
 }
 
 async function carregar() {
-  var dados = await chamarApi('GET', '/api/doador/resumo');
+  var dados = await chamarApi('GET', '/api/doadores/me/resumo');
   desenharAviso(dados.aptidao);
   desenharAgendar(dados);
 }
@@ -83,7 +83,7 @@ function desenharAgendar(dados) {
 async function agendar(evento) {
   evento.preventDefault();
   try {
-    await chamarApi('POST', '/api/doacoes/agendar', {
+    await chamarApi('POST', '/api/doacoes', {
       hemocentroId: document.getElementById('hemocentro').value,
       dataHora: document.getElementById('dataHora').value
     });
@@ -96,7 +96,7 @@ async function agendar(evento) {
 
 async function cancelar(id) {
   try {
-    await chamarApi('POST', '/api/doacoes/' + id + '/cancelar');
+    await chamarApi('PATCH', '/api/doacoes/' + id + '/cancelar');
     await carregar();
     mostrarMensagem('Agendamento cancelado.', 'sucesso');
   } catch (erro) {

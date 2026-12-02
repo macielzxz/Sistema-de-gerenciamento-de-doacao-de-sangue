@@ -8,7 +8,7 @@ async function iniciar() {
   document.getElementById('nomeDoador').textContent = sessao.usuario.nome;
 
   try {
-    var dados = await chamarApi('GET', '/api/doador/resumo');
+    var dados = await chamarApi('GET', '/api/doadores/me/resumo');
     desenharBanner(dados);
     desenharCartoes(dados);
     desenharHistorico(dados.historico);

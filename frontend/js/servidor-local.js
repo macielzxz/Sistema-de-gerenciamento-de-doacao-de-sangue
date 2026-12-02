@@ -562,69 +562,113 @@ function estatisticasGerais(dados) {
   return calcularImpacto(confirmadas.length);
 }
 
-async function chamarApiLocal(metodo, url, corpo, sessao) {
-  var dados = lerDados();
-  var rota = metodo + ' ' + url;
-  var achou;
+// Tabela de rotas da API (REST).
+//   perfis: quem pode usar a rota (null = qualquer pessoa, mesmo sem login)
+//   status: codigo HTTP de sucesso (201 quando cria algo)
+//   tratar: funcao que atende o pedido; recebe { dados, usuario, corpo, id }
+var ROTAS_API = [
+  { nome: 'cadastrar', metodo: 'POST', caminho: '/api/usuarios', perfis: null, status: 201,
+    descricao: 'Cadastra um doador',
+    tratar: function (c) { return cadastrarLocal(c.dados, c.corpo); } },
+  { nome: 'login', metodo: 'POST', caminho: '/api/auth/login', perfis: null, status: 200,
+    descricao: 'Entra e devolve o token',
+    tratar: function (c) { return entrarLocal(c.dados, c.corpo); } },
+  { nome: 'logout', metodo: 'POST', caminho: '/api/auth/logout', perfis: ['doador', 'atendente', 'admin'], status: 200,
+    descricao: 'Encerra a sessão',
+    tratar: function () { return { mensagem: 'Sessão encerrada.' }; } },
 
-  if (rota === 'POST /api/auth/cadastro') return cadastrarLocal(dados, corpo || {});
-  if (rota === 'POST /api/auth/login') return entrarLocal(dados, corpo || {});
-  if (rota === 'GET /api/hemocentros') return HEMOCENTROS_LOCAIS;
-  if (rota === 'GET /api/estatisticas') return estatisticasGerais(dados);
-  if (rota === 'GET /api/depoimentos') return depoimentosLocal(dados);
-  if (rota === 'GET /api/ranking') {
-    return rankingLocal(dados, exigir(sessao, ['doador']).id);
-  }
-  if (rota === 'POST /api/doador/ranking') {
-    return definirRankingLocal(dados, exigir(sessao, ['doador']).id, corpo || {});
+  { nome: 'hemocentros', metodo: 'GET', caminho: '/api/hemocentros', perfis: null, status: 200,
+    descricao: 'Lista hemocentros, endereço e horário',
+    tratar: function () { return HEMOCENTROS_LOCAIS; } },
+  { nome: 'estatisticas', metodo: 'GET', caminho: '/api/estatisticas', perfis: null, status: 200,
+    descricao: 'Totais gerais de doações',
+    tratar: function (c) { return estatisticasGerais(c.dados); } },
+
+  { nome: 'listar-depoimentos', metodo: 'GET', caminho: '/api/depoimentos', perfis: null, status: 200,
+    descricao: 'Lista os depoimentos',
+    tratar: function (c) { return depoimentosLocal(c.dados); } },
+  { nome: 'publicar-depoimento', metodo: 'POST', caminho: '/api/depoimentos', perfis: ['atendente', 'admin'], status: 201,
+    descricao: 'Publica um depoimento',
+    tratar: function (c) { return publicarDepoimentoLocal(c.dados, c.corpo); } },
+  { nome: 'remover-depoimento', metodo: 'DELETE', caminho: '/api/depoimentos/:id', perfis: ['atendente', 'admin'], status: 200,
+    descricao: 'Remove um depoimento',
+    tratar: function (c) { return removerDepoimentoLocal(c.dados, c.id); } },
+
+  { nome: 'resumo', metodo: 'GET', caminho: '/api/doadores/me/resumo', perfis: ['doador'], status: 200,
+    descricao: 'Painel do doador: aptidão, nível, impacto, histórico e conquistas',
+    tratar: function (c) { return resumoDoDoador(c.dados, c.usuario.id); } },
+  { nome: 'ranking', metodo: 'GET', caminho: '/api/ranking', perfis: ['doador'], status: 200,
+    descricao: 'Top 10 e a posição do próprio doador',
+    tratar: function (c) { return rankingLocal(c.dados, c.usuario.id); } },
+  { nome: 'definir-ranking', metodo: 'PUT', caminho: '/api/doadores/me/ranking', perfis: ['doador'], status: 200,
+    descricao: 'Entra ou sai do ranking',
+    tratar: function (c) { return definirRankingLocal(c.dados, c.usuario.id, c.corpo); } },
+
+  { nome: 'agendar', metodo: 'POST', caminho: '/api/doacoes', perfis: ['doador'], status: 201,
+    descricao: 'Agenda uma doação',
+    tratar: function (c) { return agendarLocal(c.dados, c.usuario.id, c.corpo); } },
+  { nome: 'listar-agendamentos', metodo: 'GET', caminho: '/api/doacoes', perfis: ['atendente', 'admin'], status: 200,
+    descricao: 'Lista as doações agendadas (em aberto)',
+    tratar: function (c) { return listarAgendamentos(c.dados, c.usuario); } },
+  { nome: 'cancelar', metodo: 'PATCH', caminho: '/api/doacoes/:id/cancelar', perfis: ['doador'], status: 200,
+    descricao: 'Cancela o agendamento',
+    tratar: function (c) { return cancelarLocal(c.dados, c.usuario.id, c.id); } },
+  { nome: 'confirmar', metodo: 'PATCH', caminho: '/api/doacoes/:id/confirmar', perfis: ['atendente', 'admin'], status: 200,
+    descricao: 'Confirma a doação',
+    tratar: function (c) { return confirmarLocal(c.dados, c.usuario, c.id); } },
+  { nome: 'faltou', metodo: 'PATCH', caminho: '/api/doacoes/:id/faltou', perfis: ['atendente', 'admin'], status: 200,
+    descricao: 'Registra a falta',
+    tratar: function (c) { return marcarFalta(c.dados, c.usuario, c.id); } },
+
+  { nome: 'beneficios', metodo: 'GET', caminho: '/api/beneficios', perfis: ['doador'], status: 200,
+    descricao: 'Benefícios disponíveis e já resgatados',
+    tratar: function (c) { return resumoBeneficios(c.dados, c.usuario.id); } },
+  { nome: 'resgatar', metodo: 'POST', caminho: '/api/beneficios', perfis: ['doador'], status: 201,
+    descricao: 'Resgata um benefício (app ou onibus)',
+    tratar: function (c) { return resgatarBeneficioLocal(c.dados, c.usuario.id, c.corpo); } },
+  { nome: 'usar-beneficio', metodo: 'PATCH', caminho: '/api/beneficios/:id/usar', perfis: ['doador'], status: 200,
+    descricao: 'Marca o benefício como usado',
+    tratar: function (c) { return usarBeneficioLocal(c.dados, c.usuario.id, c.id); } }
+];
+
+ROTAS_API.forEach(function (rota) {
+  rota.padrao = new RegExp('^' + rota.caminho.replace(':id', '(\\d+)') + '$');
+});
+
+// Acha a rota pelo metodo e pelo caminho (sem a query). 404 se o caminho nao existe, 405 se existe com outro metodo.
+function encontrarRota(metodo, caminho) {
+  var existeComOutroMetodo = false;
+
+  for (var i = 0; i < ROTAS_API.length; i++) {
+    var achou = caminho.match(ROTAS_API[i].padrao);
+    if (!achou) {
+      continue;
+    }
+    if (ROTAS_API[i].metodo === metodo) {
+      return { rota: ROTAS_API[i], id: achou[1] === undefined ? null : Number(achou[1]) };
+    }
+    existeComOutroMetodo = true;
   }
 
-  if (rota === 'GET /api/doador/resumo') {
-    return resumoDoDoador(dados, exigir(sessao, ['doador']).id);
+  if (existeComOutroMetodo) {
+    throw falhar(405, 'Método não permitido para esta rota.');
   }
-  if (rota === 'POST /api/doacoes/agendar') {
-    return agendarLocal(dados, exigir(sessao, ['doador']).id, corpo || {});
-  }
-  achou = url.match(/^\/api\/doacoes\/(\d+)\/cancelar$/);
-  if (metodo === 'POST' && achou) {
-    return cancelarLocal(dados, exigir(sessao, ['doador']).id, Number(achou[1]));
-  }
-
-  if (rota === 'GET /api/beneficios') {
-    return resumoBeneficios(dados, exigir(sessao, ['doador']).id);
-  }
-  if (rota === 'POST /api/beneficios/resgatar') {
-    return resgatarBeneficioLocal(dados, exigir(sessao, ['doador']).id, corpo || {});
-  }
-  achou = url.match(/^\/api\/beneficios\/(\d+)\/usar$/);
-  if (metodo === 'POST' && achou) {
-    return usarBeneficioLocal(dados, exigir(sessao, ['doador']).id, Number(achou[1]));
-  }
-
-  if (rota === 'GET /api/atendente/agendamentos') {
-    return listarAgendamentos(dados, exigir(sessao, ['atendente', 'admin']));
-  }
-  achou = url.match(/^\/api\/atendente\/doacoes\/(\d+)\/(confirmar|faltou)$/);
-  if (metodo === 'POST' && achou) {
-    var usuario = exigir(sessao, ['atendente', 'admin']);
-    if (achou[2] === 'confirmar') return confirmarLocal(dados, usuario, Number(achou[1]));
-    return marcarFalta(dados, usuario, Number(achou[1]));
-  }
-
-  if (rota === 'POST /api/atendente/depoimentos') {
-    exigir(sessao, ['atendente', 'admin']);
-    return publicarDepoimentoLocal(dados, corpo || {});
-  }
-  achou = url.match(/^\/api\/atendente\/depoimentos\/(\d+)\/remover$/);
-  if (metodo === 'POST' && achou) {
-    exigir(sessao, ['atendente', 'admin']);
-    return removerDepoimentoLocal(dados, Number(achou[1]));
-  }
-
-
   throw falhar(404, 'Rota não encontrada.');
 }
 
+async function chamarApiLocal(metodo, url, corpo, sessao) {
+  var dados = lerDados();
+  var encontrada = encontrarRota(metodo, url);
+  var usuario = null;
+
+  if (encontrada.rota.perfis !== null) {
+    usuario = exigir(sessao, encontrada.rota.perfis);
+  }
+  return encontrada.rota.tratar({ dados: dados, usuario: usuario, corpo: corpo || {}, id: encontrada.id });
+}
+
 if (typeof module !== 'undefined') {
-  module.exports = { chamarApiLocal, apagarDadosLocais, definirModoTeste, definirCodificadorDeSenha, lerDados };
+  module.exports = {
+    chamarApiLocal, apagarDadosLocais, definirModoTeste, definirCodificadorDeSenha, lerDados, encontrarRota, ROTAS_API
+  };
 }

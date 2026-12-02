@@ -96,7 +96,7 @@ document.getElementById('listaBeneficios').addEventListener('click', function (e
 
 async function resgatar(tipo) {
   try {
-    var resposta = await chamarApi('POST', '/api/beneficios/resgatar', { tipo: tipo });
+    var resposta = await chamarApi('POST', '/api/beneficios', { tipo: tipo });
     await carregar();
     mostrarMensagem(resposta.mensagem, 'sucesso');
   } catch (erro) {
@@ -106,7 +106,7 @@ async function resgatar(tipo) {
 
 async function usar(id) {
   try {
-    var resposta = await chamarApi('POST', '/api/beneficios/' + id + '/usar');
+    var resposta = await chamarApi('PATCH', '/api/beneficios/' + id + '/usar');
     await carregar();
     mostrarMensagem(resposta.mensagem, 'sucesso');
   } catch (erro) {

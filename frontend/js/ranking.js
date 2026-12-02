@@ -88,7 +88,7 @@ function desenharTabela(dados) {
 
 async function salvarParticipacao(participa, apelido) {
   try {
-    var resposta = await chamarApi('POST', '/api/doador/ranking', { participa: participa, apelido: apelido });
+    var resposta = await chamarApi('PUT', '/api/doadores/me/ranking', { participa: participa, apelido: apelido });
     await carregar();
     mostrarMensagem(resposta.mensagem, 'sucesso');
   } catch (erro) {

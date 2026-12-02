@@ -6,7 +6,7 @@ if (sessao) {
 
 async function iniciar() {
   try {
-    var dados = await chamarApi('GET', '/api/doador/resumo');
+    var dados = await chamarApi('GET', '/api/doadores/me/resumo');
     desenharConquistas(dados.conquistas);
   } catch (erro) {
     mostrarMensagem(erro.message, 'erro');

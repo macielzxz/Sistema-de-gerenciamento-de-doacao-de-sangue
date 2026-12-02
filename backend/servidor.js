@@ -1,7 +1,11 @@
+// Servidor do Doe Sangue: entrega as telas (pasta frontend) e a API (/api/...).
+// Uso: npm start   ->   http://localhost:3000
+
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { criarRotas, erroHttp } = require('./rotas.js');
+const { criarRotas } = require('./rotas.js');
+const { erroHttp } = require('./erros.js');
 
 const RAIZ_FRONTEND = path.join(__dirname, '..', 'frontend');
 const LIMITE_CORPO = 100 * 1024;
@@ -14,6 +18,8 @@ const TIPOS = {
   '.png': 'image/png',
   '.ico': 'image/x-icon'
 };
+
+const METODOS_DA_API = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
 function responderJson(res, status, corpo) {
   const texto = JSON.stringify(corpo);
@@ -39,7 +45,7 @@ function lerCorpo(req) {
 
     req.on('data', function (pedaco) {
       if (estourou) {
-        return; 
+        return; // continua escoando o que o navegador manda, sem guardar
       }
       total += pedaco.length;
       if (total > LIMITE_CORPO) {
@@ -140,7 +146,7 @@ function criarServidor(opcoes) {
       return;
     }
 
-    if (req.method !== 'GET' && req.method !== 'POST') {
+    if (METODOS_DA_API.indexOf(req.method) === -1) {
       responderJson(res, 405, { erro: 'Método não permitido.' });
       return;
     }
@@ -148,7 +154,7 @@ function criarServidor(opcoes) {
     try {
       const corpo = await lerCorpo(req);
       const resposta = await rotas.tratar(req.method, caminho, corpo, extrairToken(req), req.socket.remoteAddress);
-      responderJson(res, 200, resposta);
+      responderJson(res, resposta.status, resposta.corpo);
     } catch (erro) {
       if (erro && erro.status) {
         responderJson(res, erro.status, { erro: erro.message });
@@ -163,10 +169,23 @@ function criarServidor(opcoes) {
 module.exports = { criarServidor };
 
 if (require.main === module) {
+  // Le o arquivo .env da raiz do projeto, se existir (precisa do Node 20.12 ou mais novo).
+  const arquivoEnv = path.join(__dirname, '..', '.env');
+  if (typeof process.loadEnvFile === 'function' && fs.existsSync(arquivoEnv)) {
+    process.loadEnvFile(arquivoEnv);
+  }
+  if (!process.env.JWT_SECRET) {
+    console.warn('Aviso: JWT_SECRET não definido. Usando um segredo temporário: os logins valem só até reiniciar o servidor.');
+  }
+
   const porta = Number(process.env.PORT) || 3000;
   const endereco = process.env.HOST || '127.0.0.1';
   const arquivo = process.env.DOE_ARQUIVO_DADOS || path.join(__dirname, 'dados', 'banco.json');
-  const servidor = criarServidor({ arquivo: arquivo, modoTeste: process.env.DOE_MODO_TESTE !== 'false' });
+  const servidor = criarServidor({
+    arquivo: arquivo,
+    modoTeste: process.env.DOE_MODO_TESTE !== 'false',
+    segredoJwt: process.env.JWT_SECRET
+  });
 
   servidor.on('error', function (erro) {
     if (erro.code === 'EADDRINUSE') {
