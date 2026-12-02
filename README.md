@@ -47,7 +47,7 @@ Para parar o servidor, use `Ctrl + C` no terminal.
  
 ### Fluxo para ver tudo funcionando
  
-1. Crie uma conta de doador e agende uma doação em dia útil, entre 7h e 18h.
+1. Crie uma conta de doador e agende uma doação dentro do horário de atendimento (segunda a sexta, das 7h às 18h, e sábado, das 7h às 13h).
 2. Entre como atendente (de preferência em outra janela anônima) e confirme a doação.
 3. Volte ao doador e veja o nível, o impacto, o histórico e as conquistas mudarem.
 4. Com a conta da Ana (3 doações), veja o ranking e resgate um benefício de deslocamento.
@@ -72,7 +72,7 @@ Os valores abaixo precisam ser **conferidos com a norma do Ministério da Saúde
 | Idade mínima | 16 anos | `IDADE_MINIMA`, em `frontend/js/servidor-local.js` |
 | Pessoas ajudadas por doação | até 4 (é uma estimativa) | `PESSOAS_POR_DOACAO`, em `regras.js` |
 | Sangue por doação | 450 ml | `ML_POR_DOACAO`, em `regras.js` |
-| Dias e horário de agendamento | segunda a sexta, das 7h às 18h | `ATENDIMENTO_CAMPINA_GRANDE`, em `servidor-local.js` |
+| Dias e horário de agendamento | segunda a sexta, das 7h às 18h, e sábado, das 7h às 13h (o último horário é o anterior ao fechamento) | `ATENDIMENTO_CAMPINA_GRANDE`, em `servidor-local.js` |
 | Níveis | Iniciante (1), Bronze (3), Prata (5) e Ouro (10 doações) | `NIVEIS_LOCAIS`, em `servidor-local.js` |
 | Benefício de deslocamento | a partir da 2ª doação confirmada, 1 por doação, válido por 30 dias | `calcularBeneficios` e `VALIDADE_BENEFICIO_DIAS`, em `regras.js` |
 | Voucher de app | R$ 15,00 (simulado) | `VALOR_VOUCHER_APP`, em `regras.js` |
@@ -170,7 +170,7 @@ Códigos de erro: `400` dados inválidos, `401` sem login ou token inválido, `4
 npm test
 ```
  
-São **59 testes**: regras de negócio, servidor local, ícones, mapa e servidor Node (login, JWT, bcrypt, permissões, verbos HTTP, limite de tentativas e arquivos estáticos). Eles não dependem do dia da semana em que são rodados.
+São **60 testes**: regras de negócio, servidor local, ícones, mapa e servidor Node (login, JWT, bcrypt, permissões, verbos HTTP, limite de tentativas e arquivos estáticos). Eles não dependem do dia da semana em que são rodados.
  
 **Coleção do Postman:** `docs/postman/doe-sangue.postman_collection.json` tem **50 requisições e 71 testes**, que cobrem as 19 rotas, os códigos de sucesso e os de erro (400, 401, 403, 404, 405 e 409). Para usar:
  
@@ -207,7 +207,7 @@ Adicione ao `.gitignore`: `backend/dados/`, `node_modules/` e `.env`. O arquivo 
 ## 10. Antes de entregar
  
 - [ ] Conferir com a norma do Ministério da Saúde os intervalos, os limites por ano, a idade mínima, as 4 pessoas por doação e os 450 ml (seção 4).
-- [ ] Confirmar com o hemocentro o telefone e o horário de atendimento (`HEMOCENTROS_LOCAIS` e `ATENDIMENTO_CAMPINA_GRANDE`, em `servidor-local.js`). Foram preenchidos a partir de reportagens.
+- [ ] Confirmar com o hemocentro o telefone e o horário de atendimento (`HEMOCENTROS_LOCAIS` e `ATENDIMENTO_CAMPINA_GRANDE`, em `servidor-local.js`). Foram preenchidos a partir de fontes públicas, e algumas indicam que o registro de doadores nos dias de semana vai só até as 17h30. Os feriados não são tratados: o sistema olha apenas o dia da semana.
 - [ ] Apagar os depoimentos de exemplo (selo "Exemplo") pelo painel do atendente e publicar só mensagens reais, com autorização.
 - [ ] Apagar ou trocar as senhas das contas de teste e definir um `JWT_SECRET` próprio.
 - [ ] Lembrar que os benefícios de deslocamento são simulados: não existe parceria com Uber, 99 ou transporte público.
