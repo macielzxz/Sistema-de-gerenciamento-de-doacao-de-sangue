@@ -6,8 +6,11 @@ var CHAVE_DADOS = 'doacao_dados_locais';
 
 var MODO_TESTE = true;
 
-// dias: 0 = domingo ... 6 = sabado. Confirme o horario com o hemocentro antes da entrega.
-var ATENDIMENTO_CAMPINA_GRANDE = { dias: [1, 2, 3, 4, 5], abre: '07:00', fecha: '18:00' };
+// Lista de periodos (dias: 0 = domingo ... 6 = sabado). O agendamento so e aceito dentro deles. Confirme com o hemocentro antes da entrega.
+var ATENDIMENTO_CAMPINA_GRANDE = [
+  { dias: [1, 2, 3, 4, 5], abre: '07:00', fecha: '18:00' },
+  { dias: [6], abre: '07:00', fecha: '13:00' }
+];
 
 var HEMOCENTROS_LOCAIS = [
   {
@@ -15,7 +18,7 @@ var HEMOCENTROS_LOCAIS = [
     nome: 'Hemocentro Regional de Campina Grande',
     cidade: 'Campina Grande',
     endereco: 'Rua Professora Eutécia Vital Ribeiro, s/n, Catolé, Campina Grande - PB, CEP 58104-460',
-    telefone: '(83) 3344-5475',
+    telefone: '(83) 3344-5482 / 3344-5475 / 3344-5476',
     atendimento: ATENDIMENTO_CAMPINA_GRANDE,
     funcionamento: descreverFuncionamento(ATENDIMENTO_CAMPINA_GRANDE)
   }

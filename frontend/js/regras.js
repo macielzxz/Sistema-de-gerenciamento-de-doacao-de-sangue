@@ -167,9 +167,14 @@ function formatarHora(horaMinuto) {
   return Number(horaMinuto.slice(0, 2)) + 'h' + (minutos === '00' ? '' : minutos);
 }
 
-// atendimento = { dias: [1, 2, 3, 4, 5], abre: '07:00', fecha: '18:00' } (dias: 0 = domingo ... 6 = sabado)
-function descreverFuncionamento(atendimento) {
-  var dias = atendimento.dias.slice().sort(function (a, b) { return a - b; });
+// Um periodo de atendimento: { dias: [1, 2, 3, 4, 5], abre: '07:00', fecha: '18:00' } (dias: 0 = domingo ... 6 = sabado).
+// O atendimento de um hemocentro e uma lista de periodos (por exemplo, a semana e o sabado).
+function periodosDe(atendimento) {
+  return Array.isArray(atendimento) ? atendimento : [atendimento];
+}
+
+function descreverPeriodo(periodo) {
+  var dias = periodo.dias.slice().sort(function (a, b) { return a - b; });
   var seguidos = dias.every(function (dia, i) { return i === 0 || dia === dias[i - 1] + 1; });
   var nomes = dias.map(function (dia) { return NOMES_DIAS[dia]; });
   var texto;
@@ -181,9 +186,12 @@ function descreverFuncionamento(atendimento) {
   } else {
     texto = nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1];
   }
+  return texto + ', das ' + formatarHora(periodo.abre) + ' às ' + formatarHora(periodo.fecha);
+}
 
-  texto = texto.charAt(0).toUpperCase() + texto.slice(1);
-  return texto + ', das ' + formatarHora(atendimento.abre) + ' às ' + formatarHora(atendimento.fecha);
+function descreverFuncionamento(atendimento) {
+  var texto = periodosDe(atendimento).map(descreverPeriodo).join('; ');
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
 // dataHora no formato 'AAAA-MM-DDTHH:MM'. Devolve a mensagem de erro, ou null se estiver dentro do atendimento.
@@ -192,10 +200,14 @@ function validarHorarioAtendimento(dataHora, atendimento) {
   var hora = dataHora.slice(11, 16);
   var aviso = ' Atendimento: ' + descreverFuncionamento(atendimento) + '.';
 
-  if (atendimento.dias.indexOf(dia) === -1) {
+  var periodoDoDia = periodosDe(atendimento).filter(function (periodo) {
+    return periodo.dias.indexOf(dia) !== -1;
+  })[0];
+
+  if (!periodoDoDia) {
     return 'O hemocentro não atende neste dia da semana.' + aviso;
   }
-  if (hora < atendimento.abre || hora >= atendimento.fecha) {
+  if (hora < periodoDoDia.abre || hora >= periodoDoDia.fecha) {
     return 'Esse horário está fora do atendimento do hemocentro.' + aviso;
   }
   return null;

@@ -1,6 +1,6 @@
 {
   "info": {
-    "_postman_id": "4d4db855-87fe-4d42-855e-3ae15b44f3c5",
+    "_postman_id": "5a53f7e6-f77b-407c-89c2-1bd05266b60c",
     "name": "Doe Sangue - API REST",
     "description": "Coleção de testes da API do Doe Sangue.\n\nComo usar:\n1. Rode `npm start` na pasta do projeto (o servidor fica em http://localhost:3000).\n2. Importe este arquivo no Postman.\n3. Rode a coleção inteira (Run collection), na ordem das pastas: o login guarda os tokens e os cadastros guardam os ids usados nas pastas seguintes.\n\nPara repetir a coleção do zero, pare o servidor, apague backend/dados/banco.json e inicie de novo (a pasta 7 resgata benefícios da conta de exemplo, que só tem 2).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
@@ -31,7 +31,7 @@
       "value": ""
     },
     {
-      "key": "dataSabado",
+      "key": "dataDomingo",
       "value": ""
     },
     {
@@ -70,13 +70,13 @@
                   "  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) { d.setUTCDate(d.getUTCDate() + 1); }",
                   "  return d.toISOString().slice(0, 10);",
                   "}",
-                  "function proximoSabado(dias) {",
+                  "function proximoDomingo(dias) {",
                   "  var d = new Date(Date.now() + dias * 86400000);",
-                  "  while (d.getUTCDay() !== 6) { d.setUTCDate(d.getUTCDate() + 1); }",
+                  "  while (d.getUTCDay() !== 0) { d.setUTCDate(d.getUTCDate() + 1); }",
                   "  return d.toISOString().slice(0, 10);",
                   "}",
                   "pm.collectionVariables.set('dataAgendamento', proximoDiaUtil(7) + 'T10:00');",
-                  "pm.collectionVariables.set('dataSabado', proximoSabado(3) + 'T10:00');"
+                  "pm.collectionVariables.set('dataDomingo', proximoDomingo(3) + 'T10:00');"
                 ]
               }
             },
@@ -439,10 +439,11 @@
                   "  pm.response.to.have.status(200);",
                   "});",
                   "var json = pm.response.json();",
-                  "pm.test('Traz o hemocentro com endereço e dias de atendimento', function () {",
+                  "pm.test('Traz o hemocentro com endereço e os períodos de atendimento', function () {",
                   "  pm.expect(json).to.be.an('array').that.is.not.empty;",
                   "  pm.expect(json[0].endereco).to.be.a('string');",
-                  "  pm.expect(json[0].atendimento.dias).to.be.an('array');",
+                  "  pm.expect(json[0].atendimento).to.be.an('array').that.is.not.empty;",
+                  "  pm.expect(json[0].atendimento[0].dias).to.be.an('array');",
                   "});"
                 ]
               }
@@ -786,7 +787,7 @@
           }
         },
         {
-          "name": "Agendar em um sábado (400)",
+          "name": "Agendar em um domingo (400)",
           "event": [
             {
               "listen": "test",
@@ -827,7 +828,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"hemocentroId\": 1,\n  \"dataHora\": \"{{dataSabado}}\"\n}",
+              "raw": "{\n  \"hemocentroId\": 1,\n  \"dataHora\": \"{{dataDomingo}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

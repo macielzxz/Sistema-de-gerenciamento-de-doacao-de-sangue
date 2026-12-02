@@ -225,8 +225,12 @@ test('lista de hemocentros e publica e tem endereco, telefone e horario', async 
   assert.equal(lista.length, 1);
   assert.match(lista[0].endereco, /Eutécia Vital Ribeiro/);
   assert.match(lista[0].telefone, /^\(83\)/);
-  assert.equal(lista[0].funcionamento, 'Segunda a sexta, das 7h às 18h');
-  assert.deepEqual(lista[0].atendimento, { dias: [1, 2, 3, 4, 5], abre: '07:00', fecha: '18:00' });
+  assert.equal(lista[0].funcionamento, 'Segunda a sexta, das 7h às 18h; sábado, das 7h às 13h');
+  assert.deepEqual(lista[0].atendimento, [
+    { dias: [1, 2, 3, 4, 5], abre: '07:00', fecha: '18:00' },
+    { dias: [6], abre: '07:00', fecha: '13:00' }
+  ]);
+  assert.equal(lista[0].telefone, '(83) 3344-5482 / 3344-5475 / 3344-5476');
 });
 
 test('depoimentos: qualquer pessoa le, so atendente publica e remove, e exige autorizacao', async () => {
@@ -337,19 +341,32 @@ test('agendamento so em dia e horario de atendimento do hemocentro', async () =>
   await chamar('POST', '/api/usuarios', novo);
   const sessao = await entrar(novo.email, novo.senha);
   const agendar = (dataHora) => chamar('POST', '/api/doacoes', { hemocentroId: 1, dataHora }, sessao);
-  const foraDoDia = (e) => e.status === 400 && /não atende neste dia/.test(e.message) && /Segunda a sexta, das 7h às 18h/.test(e.message);
+  const foraDoDia = (e) => e.status === 400 && /não atende neste dia/.test(e.message)
+    && /Segunda a sexta, das 7h às 18h; sábado, das 7h às 13h/.test(e.message);
   const foraDaHora = (e) => e.status === 400 && /fora do atendimento/.test(e.message);
 
-  await assert.rejects(agendar(proximoDiaDaSemana(6, 2) + 'T10:00'), foraDoDia); // sabado
-  await assert.rejects(agendar(proximoDiaDaSemana(0, 2) + 'T10:00'), foraDoDia); // domingo
+  const domingo = proximoDiaDaSemana(0, 2);
+  const sabado = proximoDiaDaSemana(6, 2);
+  await assert.rejects(agendar(domingo + 'T10:00'), foraDoDia);
 
+  // sabado: so ate as 13h
+  await assert.rejects(agendar(sabado + 'T06:59'), foraDaHora);
+  await assert.rejects(agendar(sabado + 'T13:00'), foraDaHora);
+  await assert.rejects(agendar(sabado + 'T15:00'), foraDaHora);
+
+  // segunda a sexta: das 7h as 18h
   const dia = diaUtil(7);
   await assert.rejects(agendar(dia + 'T06:59'), foraDaHora);
   await assert.rejects(agendar(dia + 'T18:00'), foraDaHora);
   await assert.rejects(agendar(dia + 'T23:30'), foraDaHora);
 
-  const ultimo = await agendar(dia + 'T17:59');
-  await chamar('PATCH', `/api/doacoes/${ultimo.id}/cancelar`, null, sessao);
-  const primeiro = await agendar(dia + 'T07:00');
-  assert.ok(primeiro.id);
+  const ultimoDaSemana = await agendar(dia + 'T17:59');
+  await chamar('PATCH', `/api/doacoes/${ultimoDaSemana.id}/cancelar`, null, sessao);
+  const primeiroDaSemana = await agendar(dia + 'T07:00');
+  await chamar('PATCH', `/api/doacoes/${primeiroDaSemana.id}/cancelar`, null, sessao);
+
+  const ultimoDoSabado = await agendar(sabado + 'T12:59');
+  await chamar('PATCH', `/api/doacoes/${ultimoDoSabado.id}/cancelar`, null, sessao);
+  const primeiroDoSabado = await agendar(sabado + 'T07:00');
+  assert.ok(primeiroDoSabado.id);
 });

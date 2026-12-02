@@ -148,6 +148,10 @@ test('descreve o funcionamento do hemocentro', () => {
   assert.equal(descreverFuncionamento({ dias: [1, 3, 5], abre: '07:30', fecha: '12:00' }), 'Segunda, quarta e sexta, das 7h30 às 12h');
   assert.equal(descreverFuncionamento({ dias: [1, 2], abre: '08:00', fecha: '17:00' }), 'Segunda e terça, das 8h às 17h');
   assert.equal(descreverFuncionamento({ dias: [6], abre: '08:00', fecha: '12:00' }), 'Sábado, das 8h às 12h');
+  assert.equal(descreverFuncionamento([
+    { dias: [1, 2, 3, 4, 5], abre: '07:00', fecha: '18:00' },
+    { dias: [6], abre: '07:00', fecha: '13:00' }
+  ]), 'Segunda a sexta, das 7h às 18h; sábado, das 7h às 13h');
 });
 
 test('horario de atendimento: dia da semana, abertura e fechamento', () => {
@@ -160,4 +164,19 @@ test('horario de atendimento: dia da semana, abertura e fechamento', () => {
   assert.match(validarHorarioAtendimento('2026-12-01T18:00', atendimento), /fora do atendimento/);
   assert.match(validarHorarioAtendimento('2026-12-05T10:00', atendimento), /não atende neste dia/);
   assert.match(validarHorarioAtendimento('2026-12-06T10:00', atendimento), /não atende neste dia/);
+});
+
+test('horario de atendimento com mais de um periodo: semana e sabado', () => {
+  const atendimento = [
+    { dias: [1, 2, 3, 4, 5], abre: '07:00', fecha: '18:00' },
+    { dias: [6], abre: '07:00', fecha: '13:00' }
+  ];
+  // 2026-12-01 e terca, 2026-12-05 e sabado e 2026-12-06 e domingo
+  assert.equal(validarHorarioAtendimento('2026-12-01T17:30', atendimento), null);
+  assert.equal(validarHorarioAtendimento('2026-12-05T07:00', atendimento), null);
+  assert.equal(validarHorarioAtendimento('2026-12-05T12:30', atendimento), null);
+  assert.match(validarHorarioAtendimento('2026-12-05T13:00', atendimento), /fora do atendimento/);
+  assert.match(validarHorarioAtendimento('2026-12-05T15:00', atendimento), /fora do atendimento/);
+  assert.match(validarHorarioAtendimento('2026-12-06T10:00', atendimento), /não atende neste dia/);
+  assert.match(validarHorarioAtendimento('2026-12-06T10:00', atendimento), /sábado, das 7h às 13h/);
 });
