@@ -69,7 +69,7 @@ function desenharAgendar(dados) {
     '<form id="formAgendar">' +
       '<div class="linha2">' +
         '<div class="campo"><label for="hemocentro">Hemocentro</label><select id="hemocentro">' + opcoes + '</select></div>' +
-        '<div class="campo"><label for="dataHora">Data e hora</label><input id="dataHora" type="datetime-local" step="1800" min="' + minimo + '" required></div>' +
+        '<div class="campo"><label for="dataHora">Data e hora</label><input id="dataHora" type="datetime-local" min="' + minimo + '" required></div>' +
       '</div>' +
       '<p class="muted" id="dicaHorario" style="margin-bottom:12px"></p>' +
       '<button type="submit" class="btn">' + icone('EventAvailable') + ' Agendar</button>' +

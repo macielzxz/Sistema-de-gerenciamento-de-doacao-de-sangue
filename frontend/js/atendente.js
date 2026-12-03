@@ -1,7 +1,7 @@
 var sessao = exigirSessao(['atendente', 'admin']);
 
 if (sessao) {
-  document.getElementById('nomeAtendente').textContent = sessao.usuario.nome;
+  document.getElementById('nomeAtendente').textContent = 'Atendente';
   carregar();
   carregarDepoimentos();
 }

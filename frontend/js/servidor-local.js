@@ -96,7 +96,7 @@ function dadosIniciais() {
   return {
     ultimoId: 100,
     usuarios: [
-      { id: 1, nome: 'Atendente Demo', email: 'atendente@exemplo.com', senhaHash: senha, perfil: 'atendente', hemocentroId: 1 },
+      { id: 1, nome: 'Atendente', email: 'atendente@exemplo.com', senhaHash: senha, perfil: 'atendente', hemocentroId: 1 },
       { id: 2, nome: 'Ana Souza', email: 'ana@exemplo.com', senhaHash: senha, perfil: 'doador', hemocentroId: null },
       { id: 11, nome: 'Carlos Lima', email: 'carlos@exemplo.com', senhaHash: senha, perfil: 'doador', hemocentroId: null },
       { id: 12, nome: 'Marina Alves', email: 'marina@exemplo.com', senhaHash: senha, perfil: 'doador', hemocentroId: null },
