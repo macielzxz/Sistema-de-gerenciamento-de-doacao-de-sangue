@@ -43,7 +43,9 @@ npm start
 4. Abra **http://localhost:3000** no navegador.
 Para parar o servidor, use `Ctrl + C` no terminal.
  
-**Modo sem servidor:** abrir `frontend/index.html` com dois cliques também funciona. Nesse modo as telas usam um servidor de teste que guarda os dados no próprio navegador. Os dados dos dois modos são separados e o modo sem servidor não tem a segurança descrita na seção 7.
+**Modo sem servidor:** abrir `frontend/index.html` com dois cliques, ou pelo Live Server do VS Code, também funciona. As telas percebem que não há API e usam um servidor de teste que guarda os dados no próprio navegador. Os dados dos dois modos são separados e o modo sem servidor não tem a segurança descrita na seção 7.
+ 
+**Se o `npm start` ou o `npm test` mostrar `Cannot find module 'bcryptjs'`:** faltou instalar as dependências. Rode `npm install` e tente de novo.
  
 ### Fluxo para ver tudo funcionando
  
