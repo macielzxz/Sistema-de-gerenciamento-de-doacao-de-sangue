@@ -1,8 +1,31 @@
 var CHAVE_SESSAO = 'doacao_sessao';
 
-// Aberto com dois cliques (file://), as telas usam o servidor de teste do navegador.
-// Aberto pelo servidor Node (http://localhost:3000), usam a API de verdade.
-var MODO_API = window.location.protocol === 'file:' ? 'local' : 'servidor';
+// De onde vem a API:
+//   'servidor' = o servidor Node (http://localhost:3000), com login de verdade;
+//   'local'    = o servidor de teste que roda dentro do navegador (dados no localStorage).
+// A pagina descobre sozinha: aberta com dois cliques (file://) ou por um servidor sem API (como o Live Server
+// do VS Code), usa o modo local; aberta pelo servidor Node, usa a API de verdade.
+var MODO_API = window.location.protocol === 'file:' ? 'local' : null;
+var descobrindoModo = null;
+
+function descobrirModoApi() {
+  if (MODO_API !== null) {
+    return Promise.resolve(MODO_API);
+  }
+  if (descobrindoModo === null) {
+    descobrindoModo = fetch('/api/hemocentros', { headers: { Accept: 'application/json' } })
+      .then(function (resposta) {
+        var tipo = resposta.headers.get('Content-Type') || '';
+        MODO_API = resposta.ok && tipo.indexOf('application/json') !== -1 ? 'servidor' : 'local';
+        return MODO_API;
+      })
+      .catch(function () {
+        MODO_API = 'local';
+        return MODO_API;
+      });
+  }
+  return descobrindoModo;
+}
 
 var PASTA_USUARIO = '../usuario/';
 var PASTA_ATENDENTE = '../atendente/';
@@ -63,7 +86,8 @@ async function chamarApi(metodo, url, corpo) {
   var sessao = lerSessao();
 
   try {
-    if (MODO_API === 'local') {
+    var modo = await descobrirModoApi();
+    if (modo === 'local') {
       return await chamarApiLocal(metodo, url, corpo, sessao);
     }
     return await chamarServidor(metodo, url, corpo, sessao);
